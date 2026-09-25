@@ -28,6 +28,7 @@ class KlereoButtonDescription(ButtonEntityDescription):
     reset_option: str
     reset_date_option: str
     today_time_reset_option: str
+    subdevice: str | None = None
 
 
 BUTTON_DESCRIPTIONS: tuple[KlereoButtonDescription, ...] = tuple(
@@ -42,6 +43,7 @@ BUTTON_DESCRIPTIONS: tuple[KlereoButtonDescription, ...] = tuple(
         reset_option=ct_def["reset_option"],
         reset_date_option=ct_def["reset_date_option"],
         today_time_reset_option=ct_def["today_time_reset_option"],
+        subdevice=ct_def.get("subdevice"),
     )
     for ct_key, ct_def in CONTAINER_TRACKING.items()
 )
@@ -132,12 +134,14 @@ class KlereoContainerResetButton(KlereoEntity, ButtonEntity):
 
         entry = self.coordinator.config_entry
         container_key = self.entity_description.container_key
+        # daily_history is intentionally preserved across resets: the
+        # consumption rate belongs to the pool, not the container, and the
+        # TodayTime snapshot above already isolates the day-of-reset entry.
         new_options = {
             **entry.options,
             self.entity_description.reset_option: current_total,
             self.entity_description.reset_date_option: dt_util.now().isoformat(),
             self.entity_description.today_time_reset_option: today_time_snapshot,
-            f"{container_key}_daily_history": [],
         }
         self.hass.config_entries.async_update_entry(entry, options=new_options)
 

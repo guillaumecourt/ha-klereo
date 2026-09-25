@@ -63,8 +63,8 @@
         }
       },
       "alert_count": { "default": "mdi:alert" },
-      "container_remaining_ph_minus": { "default": "mdi:beaker-minus-outline" },
-      "container_remaining_chlorine": { "default": "mdi:flask-minus-outline" },
+      "container_remaining_ph_minus": { "default": "mdi:bottle-tonic-outline" },
+      "container_remaining_chlorine": { "default": "mdi:bottle-tonic-outline" },
       "container_days_remaining_ph_minus": { "default": "mdi:calendar-clock" },
       "container_days_remaining_chlorine": { "default": "mdi:calendar-clock" }
     },

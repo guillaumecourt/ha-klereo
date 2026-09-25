@@ -17,6 +17,7 @@ from .const import (
     OUTPUT_MODE_MANUAL,
     OUTPUT_STATE_OFF,
     OUTPUT_STATE_ON,
+    OUTPUT_SUBDEVICE,
 )
 from .entity import KlereoEntity
 from .api import KlereoApi
@@ -78,6 +79,7 @@ class KlereoOutputSwitch(KlereoEntity, SwitchEntity):
         self.api = api
         self.entity_description = description
         self._output_index = description.output_index
+        self._subdevice = OUTPUT_SUBDEVICE.get(description.output_index)
         self._attr_unique_id = f"{self._device_id}_switch_out{description.output_index}"
 
         self._update_state()
@@ -101,7 +103,7 @@ class KlereoOutputSwitch(KlereoEntity, SwitchEntity):
                 translation_domain="klereo",
                 translation_key="set_output_failed",
                 translation_placeholders={"output": str(self._output_index)},
-            )
+                )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the output."""
@@ -118,7 +120,7 @@ class KlereoOutputSwitch(KlereoEntity, SwitchEntity):
                 translation_domain="klereo",
                 translation_key="set_output_failed",
                 translation_placeholders={"output": str(self._output_index)},
-            )
+                )
 
     @callback
     def _handle_coordinator_update(self) -> None:

@@ -17,6 +17,7 @@ from .const import (
     SETPOINT_DISABLED_THRESHOLD,
     CONTAINER_TRACKING,
     OUTPUT_MODE_MANUAL,
+    SUBDEVICE_FILTRATION,
 )
 from .entity import KlereoEntity
 from .api import KlereoApi
@@ -29,6 +30,7 @@ class KlereoSetpointDescription(NumberEntityDescription):
     """Number entity description for a Klereo setpoint."""
 
     param_key: str
+    subdevice: str | None = None
 
 
 SETPOINT_DESCRIPTIONS: tuple[KlereoSetpointDescription, ...] = tuple(
@@ -40,6 +42,7 @@ SETPOINT_DESCRIPTIONS: tuple[KlereoSetpointDescription, ...] = tuple(
         native_min_value=sdef.get("min", 0),
         native_max_value=sdef.get("max", 100),
         native_step=sdef.get("step", 1),
+        subdevice=sdef.get("subdevice"),
     )
     for param_key, sdef in SETPOINT_DEFINITIONS.items()
 )
@@ -51,18 +54,21 @@ class KlereoCapacityDescription(NumberEntityDescription):
 
     capacity_option: str
     capacity_default: float
+    subdevice: str | None = None
 
 
 CAPACITY_DESCRIPTIONS: tuple[KlereoCapacityDescription, ...] = tuple(
     KlereoCapacityDescription(
         key=f"capacity_{ct_key}",
         translation_key=f"capacity_{ct_key}",
+        entity_category=EntityCategory.CONFIG,
         capacity_option=ct_def["capacity_option"],
         capacity_default=ct_def["capacity_default"],
         native_unit_of_measurement="L",
         native_min_value=ct_def.get("capacity_min", 1.0),
         native_max_value=ct_def.get("capacity_max", 200.0),
         native_step=ct_def.get("capacity_step", 0.5),
+        subdevice=ct_def.get("subdevice"),
     )
     for ct_key, ct_def in CONTAINER_TRACKING.items()
 )
@@ -164,7 +170,7 @@ class KlereoSetpointNumber(KlereoEntity, NumberEntity):
                 translation_domain="klereo",
                 translation_key="set_value_failed",
                 translation_placeholders={"param": self._param_key, "value": str(value)},
-            )
+                )
 
 
 class KlereoPumpSpeedNumber(KlereoEntity, NumberEntity):
@@ -172,6 +178,7 @@ class KlereoPumpSpeedNumber(KlereoEntity, NumberEntity):
 
     _attr_mode = NumberMode.SLIDER
     _attr_native_value: float | None = None
+    entity_description: NumberEntityDescription
 
     def __init__(self, coordinator, api: KlereoApi, device: dict, max_speed: int) -> None:
         super().__init__(coordinator, device)
@@ -179,12 +186,15 @@ class KlereoPumpSpeedNumber(KlereoEntity, NumberEntity):
         self._max_speed = max_speed
         # Find filtration output index (default 1)
         self._filtration_index = 1
-
-        self._attr_translation_key = "pump_speed"
+        self._subdevice = SUBDEVICE_FILTRATION
+        self.entity_description = NumberEntityDescription(
+            key="pump_speed",
+            translation_key="pump_speed",
+            native_min_value=0,
+            native_max_value=max_speed,
+            native_step=1,
+        )
         self._attr_unique_id = f"{self._device_id}_pump_speed"
-        self._attr_native_min_value = 0
-        self._attr_native_max_value = max_speed
-        self._attr_native_step = 1
 
         self._update_state()
 
@@ -223,14 +233,13 @@ class KlereoPumpSpeedNumber(KlereoEntity, NumberEntity):
                 translation_domain="klereo",
                 translation_key="set_value_failed",
                 translation_placeholders={"param": "pump_speed", "value": str(speed)},
-            )
+                )
 
 
 class KlereoContainerCapacityNumber(KlereoEntity, NumberEntity):
     """Container capacity number entity stored in config entry options."""
 
     _attr_mode = NumberMode.BOX
-    _attr_entity_category = EntityCategory.CONFIG
     entity_description: KlereoCapacityDescription
 
     def __init__(self, coordinator, device: dict, description: KlereoCapacityDescription) -> None:

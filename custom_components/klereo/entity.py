@@ -2,9 +2,10 @@
 import logging
 from typing import Any, Dict, Optional
 
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, KLEREO_SUBDEVICES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -13,17 +14,33 @@ class KlereoEntity(CoordinatorEntity):
     """Base class for Klereo entities."""
 
     _attr_has_entity_name = True
+    _subdevice: str | None = None
 
     def __init__(self, coordinator, device: dict) -> None:
         super().__init__(coordinator)
         self._device = device
         self._device_id = device.get("idSystem")
         self._pool_nickname = device.get("poolNickname", f"Klereo Device {self._device_id}")
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, self._device_id)},
-            "name": self._pool_nickname,
-            "manufacturer": "Klereo",
-        }
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device info, routing to a sub-device when configured."""
+        desc = getattr(self, "entity_description", None)
+        subdev = getattr(desc, "subdevice", None) or self._subdevice
+        if not subdev or subdev not in KLEREO_SUBDEVICES:
+            return DeviceInfo(
+                identifiers={(DOMAIN, self._device_id)},
+                name=self._pool_nickname,
+                manufacturer="Klereo",
+            )
+        config = KLEREO_SUBDEVICES[subdev]
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._device_id}_{subdev}")},
+            name=f"{self._pool_nickname} — {config['name']}",
+            manufacturer="Klereo",
+            model=config["model"],
+            via_device=(DOMAIN, self._device_id),
+        )
 
     def _get_device_data(self) -> Optional[dict]:
         """Find this device in the coordinator data."""
@@ -55,3 +72,16 @@ class KlereoEntity(CoordinatorEntity):
         if isinstance(device_data.get("ExtraParams"), dict):
             params.update(device_data["ExtraParams"])
         return params
+
+    def _output_is_on(self, output_index: int) -> bool | None:
+        """Determine on/off state from output status. Shared by switch and binary_sensor."""
+        output_data = self._get_output_data(output_index)
+        if output_data is None:
+            return None
+        status = output_data.get("status")
+        if status is not None:
+            try:
+                return int(status) != 0
+            except (ValueError, TypeError):
+                return None
+        return None

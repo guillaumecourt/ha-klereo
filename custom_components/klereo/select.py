@@ -29,6 +29,7 @@ from .const import (
     HEATING_MODE_TO_VALUE,
     HEATING_VALUE_TO_MODE,
     HEATING_OUTPUT_INDEX,
+    SUBDEVICE_FILTRATION,
 )
 from .entity import KlereoEntity
 from .api import KlereoApi
@@ -68,21 +69,26 @@ LIGHTING_PULSE_FLAGS = {"custom_flags": 6721, "other_flags": 0}
 class KlereoSelectDescription(SelectEntityDescription):
     """Select entity description for a Klereo select control."""
 
+    subdevice: str | None = None
+
 
 FILTRATION_SELECT_DESCRIPTION = KlereoSelectDescription(
     key="filtration_mode",
     translation_key="filtration_mode",
     options=FILTRATION_SELECT_OPTIONS,
+    subdevice=SUBDEVICE_FILTRATION,
 )
 LIGHTING_SELECT_DESCRIPTION = KlereoSelectDescription(
     key="lighting_mode",
     translation_key="lighting_mode",
     options=LIGHTING_SELECT_OPTIONS,
+    subdevice=None,
 )
 HEATING_MODE_SELECT_DESCRIPTION = KlereoSelectDescription(
     key="heating_mode",
     translation_key="heating_mode",
     options=HEATING_MODE_OPTIONS,
+    subdevice=SUBDEVICE_FILTRATION,
 )
 
 
@@ -163,7 +169,7 @@ class KlereoFiltrationSelect(KlereoEntity, SelectEntity):
                 translation_domain="klereo",
                 translation_key="select_option_failed",
                 translation_placeholders={"option": option},
-            )
+                )
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -358,7 +364,7 @@ class KlereoHeatingModeSelect(KlereoEntity, SelectEntity):
                 translation_domain="klereo",
                 translation_key="select_option_failed",
                 translation_placeholders={"option": option},
-            )
+                )
 
     @callback
     def _handle_coordinator_update(self) -> None:
