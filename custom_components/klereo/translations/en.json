@@ -121,6 +121,7 @@
       "output_chlorine": { "name": "Chlorine" },
       "output_electrolysis": { "name": "Electrolysis" },
       "output_heating": { "name": "Heating" },
+      "output_out6": { "name": "Output 6" },
       "output_auxiliary_1": { "name": "Auxiliary 1" },
       "output_auxiliary_2": { "name": "Auxiliary 2" },
       "output_auxiliary_3": { "name": "Auxiliary 3" },

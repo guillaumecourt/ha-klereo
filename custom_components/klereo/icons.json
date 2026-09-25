@@ -81,6 +81,7 @@
       "output_chlorine": { "default": "mdi:flask-outline" },
       "output_electrolysis": { "default": "mdi:flash" },
       "output_heating": { "default": "mdi:radiator" },
+      "output_out6": { "default": "mdi:toggle-switch" },
       "output_auxiliary_1": { "default": "mdi:toggle-switch" },
       "output_auxiliary_2": { "default": "mdi:toggle-switch" },
       "output_auxiliary_3": { "default": "mdi:toggle-switch" },

@@ -25,9 +25,9 @@ OUTPUT_SUBDEVICE: dict[int, str | None] = {
     1: SUBDEVICE_FILTRATION,
     2: SUBDEVICE_BIDONS,           # ph_minus
     3: SUBDEVICE_BIDONS,           # ph_plus
-    4: SUBDEVICE_BIDONS,           # chlorine (pompe doseuse depuis bidon)
+    4: SUBDEVICE_FILTRATION,       # heating (pompe a chaleur)
     5: SUBDEVICE_ELECTROLYSE,      # electrolysis (cellule)
-    6: SUBDEVICE_FILTRATION,       # heating
+    6: None,                       # output 6 (to be identified)
     7: None, 8: None, 9: None, 10: None,  # auxiliaries
     11: None,                      # cover
     12: SUBDEVICE_FILTRATION,      # counter current
@@ -103,9 +103,9 @@ OUTPUT_NAMES = {
     1: "Filtration",
     2: "pH Minus",
     3: "pH Plus",
-    4: "Chlorine",
+    4: "Heating",
     5: "Electrolysis",
-    6: "Heating",
+    6: "Output 6",
     7: "Auxiliary 1",
     8: "Auxiliary 2",
     9: "Auxiliary 3",
@@ -486,9 +486,9 @@ OUTPUT_TRANSLATION_KEYS = {
     1: "output_filtration",
     2: "output_ph_minus",
     3: "output_ph_plus",
-    4: "output_chlorine",
+    4: "output_heating",
     5: "output_electrolysis",
-    6: "output_heating",
+    6: "output_out6",
     7: "output_auxiliary_1",
     8: "output_auxiliary_2",
     9: "output_auxiliary_3",
@@ -509,7 +509,11 @@ HEATING_MODE_TO_VALUE = {
     "heating": 3,
 }
 HEATING_VALUE_TO_MODE = {v: k for k, v in HEATING_MODE_TO_VALUE.items()}
-HEATING_OUTPUT_INDEX = 6
+HEATING_OUTPUT_INDEX = 4  # jeedom-klereo getOutInfo(): 4 = Chauffage
+# SetOut codes sent by the Klereo web app "Démarrer" button (captured 2026-09-25).
+# "Arrêter" is mode 0 / state 0 (OUTPUT_MODE_MANUAL / OUTPUT_STATE_OFF).
+HEATING_ON_MODE = OUTPUT_MODE_AUTO
+HEATING_ON_STATE = OUTPUT_STATE_ON
 
 # --- Alert codes (reverse-engineered from Klereo app) ---
 ALERT_CODES = {

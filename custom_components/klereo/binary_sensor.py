@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import SUBDEVICE_FILTRATION, SUBDEVICE_ELECTROLYSE
+from .const import HEATING_OUTPUT_INDEX, SUBDEVICE_FILTRATION, SUBDEVICE_ELECTROLYSE
 from .entity import KlereoEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[KlereoBinarySensorDescription, ...] = (
     KlereoBinarySensorDescription(
         key="heating_running",
         translation_key="heating_running",
-        output_index=6,
+        output_index=HEATING_OUTPUT_INDEX,
         device_class=BinarySensorDeviceClass.RUNNING,
         subdevice=SUBDEVICE_FILTRATION,
     ),
