@@ -1,4 +1,5 @@
 """Number platform for the Klereo integration."""
+import asyncio
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -13,6 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
+    SETPOINT_DEBOUNCE_DELAY,
     SETPOINT_DEFINITIONS,
     SETPOINT_DISABLED_THRESHOLD,
     CONTAINER_TRACKING,
@@ -154,18 +156,67 @@ class KlereoSetpointNumber(KlereoEntity, NumberEntity):
         else:
             self._attr_native_value = None
 
+    # Latest edit not yet sent; edit counter for the debounce; sender loop active.
+    _pending_value: float | None = None
+    _edit_seq: int = 0
+    _sender_running: bool = False
+
     async def async_set_native_value(self, value: float) -> None:
-        """Set the setpoint value via API."""
-        _LOGGER.info("Setting %s to %s", self._param_key, value)
-        await self._async_send_command(
-            lambda: self.api.async_set_param(self._param_key, value),
-            {"_attr_native_value": round(float(value), 1)},
-            HomeAssistantError(
-                translation_domain="klereo",
-                translation_key="set_value_failed",
-                translation_placeholders={"param": self._param_key, "value": str(value)},
-            ),
-        )
+        """Show the new setpoint at once; send it once edits settle.
+
+        Keyboard arrows and +/- buttons fire one call per step: sending each
+        one would queue several commands on the pool, and the first
+        confirmation would re-read a stale value. Edits are debounced, only
+        the last one is sent, and never while a previous command is in flight.
+        """
+        value = round(float(value), 1)
+        self._attr_native_value = value
+        self._pending_value = value
+        self._edit_seq += 1
+        self._command_pending = True
+        self.async_write_ha_state()
+        if not self._sender_running:
+            self._sender_running = True
+            self.coordinator.config_entry.async_create_background_task(
+                self.hass,
+                self._async_send_loop(),
+                name=f"klereo_setpoint_{self.entity_id}",
+            )
+
+    async def _async_send_loop(self) -> None:
+        """Send settled edits one command at a time, then re-read the real state."""
+        try:
+            while self._pending_value is not None:
+                while True:
+                    seq = self._edit_seq
+                    await asyncio.sleep(SETPOINT_DEBOUNCE_DELAY)
+                    if self._edit_seq == seq:
+                        break
+                value, self._pending_value = self._pending_value, None
+                _LOGGER.info("Setting %s to %s", self._param_key, value)
+                result = await self.api.async_set_param(self._param_key, value)
+                if not result:
+                    self._pending_value = None
+                    await self.coordinator._notify(
+                        "create",
+                        {
+                            "title": "Klereo - Echec de la commande",
+                            "message": (
+                                f"Klereo a refuse la modification de {self.name or self.entity_id} "
+                                f"({value}). La valeur affichee est celle relue sur Klereo."
+                            ),
+                            "notification_id": f"klereo_command_{self.entity_id}",
+                        },
+                    )
+                    break
+                # One command in flight at a time: edits made meanwhile wait here.
+                await self._async_await_command(result.cmd_id)
+        finally:
+            self._sender_running = False
+            self._command_pending = False
+            await self.coordinator.async_request_refresh()
+            self._update_state()
+            self.async_write_ha_state()
 
 
 class KlereoPumpSpeedNumber(KlereoEntity, NumberEntity):

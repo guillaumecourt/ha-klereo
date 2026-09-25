@@ -77,6 +77,8 @@ COMMAND_STATUS_DONE = 9
 WAIT_COMMAND_TIMEOUT = 60  # seconds
 # Delay before refreshing when the API gave no cmdID to wait on.
 COMMAND_FALLBACK_DELAY = 15  # seconds
+# Setpoints: wait this long after the last edit before sending (keyboard arrows, +/- buttons)
+SETPOINT_DEBOUNCE_DELAY = 2  # seconds
 
 # --- Output mode codes ---
 OUTPUT_MODE_MANUAL = 0

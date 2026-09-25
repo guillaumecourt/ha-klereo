@@ -86,19 +86,24 @@ class KlereoEntity(CoordinatorEntity):
 
     async def _async_confirm_command(self, cmd_id: int | None) -> None:
         """Wait for the pool to apply a command, then re-read the real state."""
-        status: int | None = None
         try:
-            if cmd_id is None:
-                await asyncio.sleep(COMMAND_FALLBACK_DELAY)
-            else:
-                status = await self.coordinator.api.async_wait_command(cmd_id)
+            await self._async_await_command(cmd_id)
         finally:
             self._command_pending = False
             await self.coordinator.async_request_refresh()
             self._update_state()
             self.async_write_ha_state()
 
-        if cmd_id is not None and status != COMMAND_STATUS_DONE:
+    async def _async_await_command(self, cmd_id: int | None) -> int | None:
+        """Block until the pool reports on a command; notify if it did not apply it.
+
+        Without a cmd_id there is nothing to wait on: sleep a fixed delay instead.
+        """
+        if cmd_id is None:
+            await asyncio.sleep(COMMAND_FALLBACK_DELAY)
+            return None
+        status = await self.coordinator.api.async_wait_command(cmd_id)
+        if status != COMMAND_STATUS_DONE:
             _LOGGER.warning(
                 "Klereo did not confirm command %s for %s (status=%s)",
                 cmd_id, self.entity_id, status,
@@ -114,6 +119,7 @@ class KlereoEntity(CoordinatorEntity):
                     "notification_id": f"klereo_command_{self.entity_id}",
                 },
             )
+        return status
 
     def _get_device_data(self) -> Optional[dict]:
         """Find this device in the coordinator data."""
