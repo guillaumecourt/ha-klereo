@@ -104,7 +104,9 @@
     "button": {
       "reset_ph_container": { "default": "mdi:delete-restore" },
       "reset_chlorine_container": { "default": "mdi:delete-restore" },
-      "refresh": { "default": "mdi:refresh" }
+      "refresh": { "default": "mdi:refresh" },
+      "setpoint_water_temp_increase": { "default": "mdi:plus-circle-outline" },
+      "setpoint_water_temp_decrease": { "default": "mdi:minus-circle-outline" }
     },
     "binary_sensor": {
       "filtration_running":   { "default": "mdi:pump",      "state": { "true": "mdi:pump",      "false": "mdi:pump-off" } },

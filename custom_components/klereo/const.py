@@ -444,7 +444,9 @@ SETPOINT_DEFINITIONS: dict[str, dict[str, Any]] = {
         "unit": "°C",
         "min": 10.0,
         "max": 40.0,
-        "step": 0.5,
+        "step": 0.1,
+        # +/- buttons (button.py): coarse step, like the Klereo web app
+        "button_step": 0.5,
         "icon": "mdi:thermometer-water",
         "subdevice": SUBDEVICE_FILTRATION,
     },

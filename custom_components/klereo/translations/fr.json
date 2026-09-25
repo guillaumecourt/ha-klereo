@@ -68,6 +68,9 @@
     },
     "set_value_failed": {
       "message": "Echec du reglage de {param} sur {value}"
+    },
+    "setpoint_step_unavailable": {
+      "message": "Consigne {param} indisponible, impossible de la modifier"
     }
   },
   "entity": {
@@ -144,7 +147,9 @@
     "button": {
       "reset_ph_container": { "name": "Reset pH" },
       "reset_chlorine_container": { "name": "Reset chlore" },
-      "refresh": { "name": "Rafraichir" }
+      "refresh": { "name": "Rafraichir" },
+      "setpoint_water_temp_increase": { "name": "Augmenter consigne eau" },
+      "setpoint_water_temp_decrease": { "name": "Baisser consigne eau" }
     },
     "binary_sensor": {
       "filtration_running":   { "name": "Filtration en cours" },
