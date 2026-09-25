@@ -6,7 +6,7 @@ from typing import Any
 PARALLEL_UPDATES = 0
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -91,41 +91,36 @@ class KlereoOutputSwitch(KlereoEntity, SwitchEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on the output."""
         _LOGGER.info("Turning on output %d", self._output_index)
-        success = await self.api.async_set_output_mode_and_state(
-            output_index=self._output_index,
-            mode=OUTPUT_MODE_MANUAL,
-            state=OUTPUT_STATE_ON,
-        )
-        if success:
-            await self.coordinator.async_request_refresh()
-        else:
-            raise HomeAssistantError(
+        await self._async_send_command(
+            lambda: self.api.async_set_output_mode_and_state(
+                output_index=self._output_index,
+                mode=OUTPUT_MODE_MANUAL,
+                state=OUTPUT_STATE_ON,
+            ),
+            {"_attr_is_on": True},
+            HomeAssistantError(
                 translation_domain="klereo",
                 translation_key="set_output_failed",
                 translation_placeholders={"output": str(self._output_index)},
-                )
+            ),
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the output."""
         _LOGGER.info("Turning off output %d", self._output_index)
-        success = await self.api.async_set_output_mode_and_state(
-            output_index=self._output_index,
-            mode=OUTPUT_MODE_MANUAL,
-            state=OUTPUT_STATE_OFF,
-        )
-        if success:
-            await self.coordinator.async_request_refresh()
-        else:
-            raise HomeAssistantError(
+        await self._async_send_command(
+            lambda: self.api.async_set_output_mode_and_state(
+                output_index=self._output_index,
+                mode=OUTPUT_MODE_MANUAL,
+                state=OUTPUT_STATE_OFF,
+            ),
+            {"_attr_is_on": False},
+            HomeAssistantError(
                 translation_domain="klereo",
                 translation_key="set_output_failed",
                 translation_placeholders={"output": str(self._output_index)},
-                )
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
+            ),
+        )
 
     def _update_state(self) -> None:
         """Determine on/off state from output status."""

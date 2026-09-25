@@ -7,6 +7,7 @@ import logging
 import json
 import re
 import time
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 from bs4 import BeautifulSoup
 from homeassistant.core import HomeAssistant
@@ -21,6 +22,8 @@ from .const import (
     SET_AUTO_OFF_ENDPOINT,
     SET_SCHEDULE_ENDPOINT,
     SET_PARAM_ENDPOINT,
+    WAIT_COMMAND_ENDPOINT,
+    WAIT_COMMAND_TIMEOUT,
     OUTPUT_MODE_MANUAL,
     OUTPUT_MODE_SCHEDULE,
     OUTPUT_MODE_TIMER,
@@ -163,6 +166,32 @@ async def handle_response(response: aiohttp.ClientResponse) -> Any:
         raise ValueError(f"Type contenu inattendu: {ctype}")
 
 
+@dataclass(frozen=True)
+class KlereoCommandResult:
+    """Outcome of a write call. Truthy when the API accepted the command."""
+
+    success: bool
+    cmd_id: int | None = None
+
+    def __bool__(self) -> bool:
+        return self.success
+
+
+def _extract_cmd_id(response_data: Any) -> int | None:
+    """Read the queued command ID (`response[0].cmdID`), or None if absent."""
+    if not isinstance(response_data, dict):
+        return None
+    response = response_data.get("response")
+    if isinstance(response, list) and response:
+        response = response[0]
+    if not isinstance(response, dict):
+        return None
+    try:
+        return int(response["cmdID"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def _is_write_success(response_data: Any) -> bool:
     """Determine if a write API call succeeded."""
     if response_data is None:
@@ -198,7 +227,7 @@ class KlereoApi:
     async def __aexit__(self, exc_type, exc_value, traceback):
         await self.async_close()
 
-    async def _request(self, method: str, endpoint: str, data: Optional[Dict] = None, params: Optional[Dict] = None, needs_auth: bool = True, allow_retry: bool = True) -> Any:
+    async def _request(self, method: str, endpoint: str, data: Optional[Dict] = None, params: Optional[Dict] = None, needs_auth: bool = True, allow_retry: bool = True, timeout: int = 20) -> Any:
         """Make an API request."""
         url = f"{self.base_url}{endpoint}"
         headers = {
@@ -219,7 +248,7 @@ class KlereoApi:
                 headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
         _LOGGER.debug("Request: Method=%s, URL=%s, Data=%s", method, url, data)
         try:
-            async with self.session.request(method, url, headers=headers, data=data, params=params, timeout=20) as response:
+            async with self.session.request(method, url, headers=headers, data=data, params=params, timeout=timeout) as response:
                 _LOGGER.debug("Response Status: %s", response.status)
                 response.raise_for_status()
                 response_data = await handle_response(response)
@@ -236,7 +265,7 @@ class KlereoApi:
                     )
                     return await self._request(
                         method, endpoint, data=data, params=params,
-                        needs_auth=needs_auth, allow_retry=False,
+                        needs_auth=needs_auth, allow_retry=False, timeout=timeout,
                     )
             raise
         except asyncio.TimeoutError:
@@ -262,7 +291,7 @@ class KlereoApi:
                 _LOGGER.info("Klereo session expired (%s), renewing JWT and retrying %s", err, endpoint)
                 return await self._request(
                     method, endpoint, data=data, params=params,
-                    needs_auth=needs_auth, allow_retry=False,
+                    needs_auth=needs_auth, allow_retry=False, timeout=timeout,
                 )
             _LOGGER.error("Klereo session still rejected after JWT renewal: %s", err)
             raise
@@ -410,24 +439,47 @@ class KlereoApi:
 
     # --- Write helper ---
 
-    async def _write_request(self, endpoint: str, payload: dict, description: str) -> bool:
-        """Execute a write API request. Returns True on success, False on failure."""
+    async def _write_request(self, endpoint: str, payload: dict, description: str) -> KlereoCommandResult:
+        """Execute a write API request. Never raises: failures give a falsy result."""
         if not self.pool_id:
             _LOGGER.error("No pool_id configured for %s.", description)
-            return False
+            return KlereoCommandResult(False)
         payload["poolID"] = self.pool_id
         payload["comMode"] = 1
         try:
             response_data = await self._request("POST", endpoint, data=payload, needs_auth=True)
+            _LOGGER.debug("%s raw response: %s", description, str(response_data)[:500])
             success = _is_write_success(response_data)
             if success:
                 _LOGGER.info("%s call succeeded.", description)
             else:
                 _LOGGER.warning("%s returned None/empty.", description)
-            return success
+            return KlereoCommandResult(success, _extract_cmd_id(response_data) if success else None)
         except Exception as err:
             _LOGGER.error("Failed %s: %s", description, err)
-            return False
+            return KlereoCommandResult(False)
+
+    async def async_wait_command(self, cmd_id: int) -> int | None:
+        """Block until the pool reports on a queued command; return its status.
+
+        Returns None on timeout or error: the caller refreshes either way.
+        """
+        try:
+            response_data = await self._request(
+                "POST", WAIT_COMMAND_ENDPOINT, data={"cmdID": cmd_id},
+                needs_auth=True, timeout=WAIT_COMMAND_TIMEOUT,
+            )
+        except Exception as err:  # noqa: BLE001 - confirmation is best effort
+            _LOGGER.warning("WaitCommand.php failed for cmdID=%s: %s", cmd_id, err)
+            return None
+        _LOGGER.debug("WaitCommand.php raw response: %s", str(response_data)[:500])
+        response = response_data.get("response") if isinstance(response_data, dict) else None
+        if not isinstance(response, dict):
+            return None
+        try:
+            return int(response["status"])
+        except (KeyError, TypeError, ValueError):
+            return None
 
     # --- Output control ---
 
@@ -438,7 +490,7 @@ class KlereoApi:
         state: int,
         custom_flags: Optional[int] = None,
         other_flags: Optional[int] = None,
-    ) -> bool:
+    ) -> KlereoCommandResult:
         """Set output mode and state via SetOut.php."""
         _LOGGER.info("SetOut: outIdx=%d, mode=%d, state=%d", output_index, mode, state)
         payload = {
@@ -452,13 +504,13 @@ class KlereoApi:
             payload["otherFlags"] = other_flags
         return await self._write_request(SET_OUTPUT_ENDPOINT, payload, "SetOut.php")
 
-    async def async_set_output_auto_off(self, output_index: int, off_delay: int) -> bool:
+    async def async_set_output_auto_off(self, output_index: int, off_delay: int) -> KlereoCommandResult:
         """Set auto-off delay via SetAutoOff.php."""
         _LOGGER.info("SetAutoOff: outIdx=%d, offDelay=%d", output_index, off_delay)
         payload = {"outIdx": output_index, "offDelay": off_delay}
         return await self._write_request(SET_AUTO_OFF_ENDPOINT, payload, "SetAutoOff.php")
 
-    async def async_set_output_schedule(self, plan_index: int, slots: str) -> bool:
+    async def async_set_output_schedule(self, plan_index: int, slots: str) -> KlereoCommandResult:
         """Set schedule via SetPlages.php."""
         _LOGGER.info("SetPlages: planIdx=%d, slots=%s", plan_index, slots)
         payload = {"planIdx": plan_index, "slots": slots}
@@ -466,8 +518,8 @@ class KlereoApi:
 
     # --- Parameter control ---
 
-    async def async_set_param(self, param_name: str, value: Any) -> bool:
+    async def async_set_param(self, param_name: str, value: Any) -> KlereoCommandResult:
         """Set a parameter via SetParam.php."""
         _LOGGER.info("SetParam: param=%s, value=%s", param_name, value)
-        payload = {"paramName": param_name, "paramValue": value}
+        payload = {"paramID": param_name, "newValue": value}
         return await self._write_request(SET_PARAM_ENDPOINT, payload, "SetParam.php")

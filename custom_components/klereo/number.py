@@ -7,7 +7,7 @@ PARALLEL_UPDATES = 0
 
 from homeassistant.components.number import NumberEntity, NumberEntityDescription, NumberMode
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -139,11 +139,6 @@ class KlereoSetpointNumber(KlereoEntity, NumberEntity):
 
         self._update_state()
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
-
     def _update_state(self) -> None:
         params = self._get_params()
         raw = params.get(self._param_key)
@@ -162,15 +157,15 @@ class KlereoSetpointNumber(KlereoEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         """Set the setpoint value via API."""
         _LOGGER.info("Setting %s to %s", self._param_key, value)
-        success = await self.api.async_set_param(self._param_key, value)
-        if success:
-            await self.coordinator.async_request_refresh()
-        else:
-            raise HomeAssistantError(
+        await self._async_send_command(
+            lambda: self.api.async_set_param(self._param_key, value),
+            {"_attr_native_value": round(float(value), 1)},
+            HomeAssistantError(
                 translation_domain="klereo",
                 translation_key="set_value_failed",
                 translation_placeholders={"param": self._param_key, "value": str(value)},
-                )
+            ),
+        )
 
 
 class KlereoPumpSpeedNumber(KlereoEntity, NumberEntity):
@@ -198,11 +193,6 @@ class KlereoPumpSpeedNumber(KlereoEntity, NumberEntity):
 
         self._update_state()
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
-
     def _update_state(self) -> None:
         output_data = self._get_output_data(self._filtration_index)
         if output_data is not None:
@@ -221,19 +211,19 @@ class KlereoPumpSpeedNumber(KlereoEntity, NumberEntity):
         """Set pump speed via SetOut."""
         speed = int(value)
         _LOGGER.info("Setting pump speed to %d", speed)
-        success = await self.api.async_set_output_mode_and_state(
-            output_index=self._filtration_index,
-            mode=OUTPUT_MODE_MANUAL,
-            state=speed,
-        )
-        if success:
-            await self.coordinator.async_request_refresh()
-        else:
-            raise HomeAssistantError(
+        await self._async_send_command(
+            lambda: self.api.async_set_output_mode_and_state(
+                output_index=self._filtration_index,
+                mode=OUTPUT_MODE_MANUAL,
+                state=speed,
+            ),
+            {"_attr_native_value": float(speed)},
+            HomeAssistantError(
                 translation_domain="klereo",
                 translation_key="set_value_failed",
                 translation_placeholders={"param": "pump_speed", "value": str(speed)},
-                )
+            ),
+        )
 
 
 class KlereoContainerCapacityNumber(KlereoEntity, NumberEntity):
@@ -250,11 +240,6 @@ class KlereoContainerCapacityNumber(KlereoEntity, NumberEntity):
         self._attr_unique_id = f"{self._device_id}_{description.key}"
 
         self._update_state()
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
 
     def _update_state(self) -> None:
         entry = self.coordinator.config_entry

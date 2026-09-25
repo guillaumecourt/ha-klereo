@@ -68,6 +68,15 @@ SET_OUTPUT_ENDPOINT = "/php/SetOut.php"
 SET_AUTO_OFF_ENDPOINT = "/php/SetAutoOff.php"
 SET_SCHEDULE_ENDPOINT = "/php/SetPlages.php"
 SET_PARAM_ENDPOINT = "/php/SetParam.php"
+WAIT_COMMAND_ENDPOINT = "/php/WaitCommand.php"
+
+# --- Command confirmation ---
+# Writes are queued: the API answers with a cmdID and the pool applies it later.
+# WaitCommand.php blocks until the pool reports back; status 9 means applied.
+COMMAND_STATUS_DONE = 9
+WAIT_COMMAND_TIMEOUT = 60  # seconds
+# Delay before refreshing when the API gave no cmdID to wait on.
+COMMAND_FALLBACK_DELAY = 15  # seconds
 
 # --- Output mode codes ---
 OUTPUT_MODE_MANUAL = 0

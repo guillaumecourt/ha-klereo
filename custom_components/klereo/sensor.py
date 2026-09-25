@@ -13,7 +13,7 @@ from homeassistant.components.sensor import (
     SensorDeviceClass,
 )
 from homeassistant.const import UnitOfTemperature, UnitOfPressure
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -310,11 +310,6 @@ class KlereoProbeSensor(KlereoEntity, SensorEntity):
 
         self._update_state()
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
-
     def _update_state(self) -> None:
         new_value = None
         device_data = self._get_device_data()
@@ -345,11 +340,6 @@ class KlereoCalculatedSensor(KlereoEntity, SensorEntity):
         self._attr_unique_id = f"{self._device_id}_{description.key}"
 
         self._update_state()
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
 
     def _update_state(self) -> None:
         new_value = None
@@ -401,11 +391,6 @@ class KlereoStatusSensor(KlereoEntity, SensorEntity):
 
         self._update_state()
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
-
     def _update_state(self) -> None:
         new_value = None
         params = self._get_params()
@@ -429,11 +414,6 @@ class KlereoAlertCountSensor(KlereoEntity, SensorEntity):
         self.entity_description = ALERT_COUNT_SENSOR_DESCRIPTION
         self._attr_unique_id = f"{self._device_id}_alert_count"
         self._update_state()
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
 
     def _update_state(self) -> None:
         device_data = self._get_device_data()
@@ -552,11 +532,6 @@ class KlereoContainerRemainingSensor(KlereoEntity, SensorEntity):
         self._attr_unique_id = f"{self._device_id}_{description.key}"
         self._update_state()
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
-
     def _update_state(self) -> None:
         desc = self.entity_description
         params = self._get_params()
@@ -591,11 +566,6 @@ class KlereoContainerDaysRemainingSensor(KlereoEntity, SensorEntity):
         self.entity_description = description
         self._attr_unique_id = f"{self._device_id}_{description.key}"
         self._update_state()
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
 
     def _update_state(self) -> None:
         desc = self.entity_description

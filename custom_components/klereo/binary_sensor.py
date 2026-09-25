@@ -9,7 +9,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntityDescription,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -105,11 +105,6 @@ class KlereoOutputBinarySensor(KlereoEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         return self._attr_is_on
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
 
     def _update_state(self) -> None:
         """Determine on/off state from output status."""

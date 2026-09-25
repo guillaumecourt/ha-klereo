@@ -1,11 +1,15 @@
 """Base entity for the Klereo integration."""
+import asyncio
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, Optional
 
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, KLEREO_SUBDEVICES
+from .api import KlereoCommandResult
+from .const import COMMAND_FALLBACK_DELAY, COMMAND_STATUS_DONE, DOMAIN, KLEREO_SUBDEVICES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -15,6 +19,10 @@ class KlereoEntity(CoordinatorEntity):
 
     _attr_has_entity_name = True
     _subdevice: str | None = None
+    # True between an accepted write and the pool confirming it: coordinator
+    # updates in that window still carry the old value and must not revert
+    # the optimistic state.
+    _command_pending: bool = False
 
     def __init__(self, coordinator, device: dict) -> None:
         super().__init__(coordinator)
@@ -41,6 +49,71 @@ class KlereoEntity(CoordinatorEntity):
             model=config["model"],
             via_device=(DOMAIN, self._device_id),
         )
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        if not self._command_pending:
+            self._update_state()
+        self.async_write_ha_state()
+
+    def _update_state(self) -> None:
+        """Refresh cached attributes from coordinator data. Overridden by platforms."""
+
+    async def _async_send_command(
+        self,
+        send: Callable[[], Awaitable[KlereoCommandResult]],
+        optimistic: Dict[str, Any],
+        error: HomeAssistantError,
+    ) -> None:
+        """Send a write, show its result at once, confirm it in the background.
+
+        Klereo queues writes: the pool applies them later, so an immediate
+        refresh would read the old value back. The service call returns as soon
+        as the API accepts the command; WaitCommand runs as a background task.
+        """
+        result = await send()
+        if not result:
+            raise error
+        for attr, value in optimistic.items():
+            setattr(self, attr, value)
+        self._command_pending = True
+        self.async_write_ha_state()
+        self.coordinator.config_entry.async_create_background_task(
+            self.hass,
+            self._async_confirm_command(result.cmd_id),
+            name=f"klereo_confirm_{self.entity_id}",
+        )
+
+    async def _async_confirm_command(self, cmd_id: int | None) -> None:
+        """Wait for the pool to apply a command, then re-read the real state."""
+        status: int | None = None
+        try:
+            if cmd_id is None:
+                await asyncio.sleep(COMMAND_FALLBACK_DELAY)
+            else:
+                status = await self.coordinator.api.async_wait_command(cmd_id)
+        finally:
+            self._command_pending = False
+            await self.coordinator.async_request_refresh()
+            self._update_state()
+            self.async_write_ha_state()
+
+        if cmd_id is not None and status != COMMAND_STATUS_DONE:
+            _LOGGER.warning(
+                "Klereo did not confirm command %s for %s (status=%s)",
+                cmd_id, self.entity_id, status,
+            )
+            await self.coordinator._notify(
+                "create",
+                {
+                    "title": "Klereo - Commande non confirmee",
+                    "message": (
+                        f"Le bassin n'a pas confirme la modification de {self.name or self.entity_id} "
+                        f"(statut {status}). La valeur affichee est celle relue sur Klereo."
+                    ),
+                    "notification_id": f"klereo_command_{self.entity_id}",
+                },
+            )
 
     def _get_device_data(self) -> Optional[dict]:
         """Find this device in the coordinator data."""
