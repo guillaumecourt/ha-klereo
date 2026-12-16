@@ -18,6 +18,8 @@
       "ph_volume_today": { "default": "mdi:flask-minus-outline" },
       "ph_volume_total": { "default": "mdi:flask-minus" },
       "ph_max_daily_volume": { "default": "mdi:gauge-high" },
+      "regulation_duration": { "default": "mdi:timer-cog-outline" },
+      "regulation_modes": { "default": "mdi:cog-transfer-outline" },
       "chlorine_volume_today": { "default": "mdi:flask-plus-outline" },
       "chlorine_volume_total": { "default": "mdi:flask-plus" },
       "filtration_today_time": { "default": "mdi:clock-outline" },
@@ -63,8 +65,8 @@
         }
       },
       "alert_count": { "default": "mdi:alert" },
-      "container_remaining_ph_minus": { "default": "mdi:beaker-minus-outline" },
-      "container_remaining_chlorine": { "default": "mdi:flask-minus-outline" },
+      "container_remaining_ph_minus": { "default": "mdi:bottle-tonic-outline" },
+      "container_remaining_chlorine": { "default": "mdi:bottle-tonic-outline" },
       "container_days_remaining_ph_minus": { "default": "mdi:calendar-clock" },
       "container_days_remaining_chlorine": { "default": "mdi:calendar-clock" }
     },
@@ -81,6 +83,7 @@
       "output_chlorine": { "default": "mdi:flask-outline" },
       "output_electrolysis": { "default": "mdi:flash" },
       "output_heating": { "default": "mdi:radiator" },
+      "output_out6": { "default": "mdi:toggle-switch" },
       "output_auxiliary_1": { "default": "mdi:toggle-switch" },
       "output_auxiliary_2": { "default": "mdi:toggle-switch" },
       "output_auxiliary_3": { "default": "mdi:toggle-switch" },
@@ -103,7 +106,9 @@
     "button": {
       "reset_ph_container": { "default": "mdi:delete-restore" },
       "reset_chlorine_container": { "default": "mdi:delete-restore" },
-      "refresh": { "default": "mdi:refresh" }
+      "refresh": { "default": "mdi:refresh" },
+      "setpoint_water_temp_increase": { "default": "mdi:plus-circle-outline" },
+      "setpoint_water_temp_decrease": { "default": "mdi:minus-circle-outline" }
     },
     "binary_sensor": {
       "filtration_running":   { "default": "mdi:pump",      "state": { "true": "mdi:pump",      "false": "mdi:pump-off" } },

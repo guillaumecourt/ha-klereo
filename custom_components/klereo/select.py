@@ -6,7 +6,7 @@ from typing import Any
 PARALLEL_UPDATES = 0
 
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -29,9 +29,10 @@ from .const import (
     HEATING_MODE_TO_VALUE,
     HEATING_VALUE_TO_MODE,
     HEATING_OUTPUT_INDEX,
+    SUBDEVICE_FILTRATION,
 )
 from .entity import KlereoEntity
-from .api import KlereoApi
+from .api import KlereoApi, KlereoCommandResult
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,21 +69,26 @@ LIGHTING_PULSE_FLAGS = {"custom_flags": 6721, "other_flags": 0}
 class KlereoSelectDescription(SelectEntityDescription):
     """Select entity description for a Klereo select control."""
 
+    subdevice: str | None = None
+
 
 FILTRATION_SELECT_DESCRIPTION = KlereoSelectDescription(
     key="filtration_mode",
     translation_key="filtration_mode",
     options=FILTRATION_SELECT_OPTIONS,
+    subdevice=SUBDEVICE_FILTRATION,
 )
 LIGHTING_SELECT_DESCRIPTION = KlereoSelectDescription(
     key="lighting_mode",
     translation_key="lighting_mode",
     options=LIGHTING_SELECT_OPTIONS,
+    subdevice=None,
 )
 HEATING_MODE_SELECT_DESCRIPTION = KlereoSelectDescription(
     key="heating_mode",
     translation_key="heating_mode",
     options=HEATING_MODE_OPTIONS,
+    subdevice=SUBDEVICE_FILTRATION,
 )
 
 
@@ -151,24 +157,19 @@ class KlereoFiltrationSelect(KlereoEntity, SelectEntity):
             )
         params = FILTRATION_OPTION_TO_API[option]
         _LOGGER.info("Filtration Select: selected '%s'", option)
-        success = await self.api.async_set_output_mode_and_state(
-            output_index=FILTRATION_OUTPUT_INDEX,
-            mode=params["mode"],
-            state=params["state"],
-        )
-        if success:
-            await self.coordinator.async_request_refresh()
-        else:
-            raise HomeAssistantError(
+        await self._async_send_command(
+            lambda: self.api.async_set_output_mode_and_state(
+                output_index=FILTRATION_OUTPUT_INDEX,
+                mode=params["mode"],
+                state=params["state"],
+            ),
+            {"_attr_current_option": option},
+            HomeAssistantError(
                 translation_domain="klereo",
                 translation_key="select_option_failed",
                 translation_placeholders={"option": option},
-            )
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
+            ),
+        )
 
     def _update_state(self) -> None:
         current_option = None
@@ -232,60 +233,60 @@ class KlereoLightingSelect(KlereoEntity, SelectEntity):
         command_info = LIGHTING_OPTION_TO_API[option]
         api_func_name = command_info["api_func"]
         params = command_info["params"]
-        success = False
 
         _LOGGER.info("Lighting Select: selected '%s'", option)
 
-        if api_func_name == "manual":
-            success = await self.api.async_set_output_mode_and_state(
-                output_index=LIGHTING_OUTPUT_INDEX,
-                mode=OUTPUT_MODE_MANUAL,
-                state=(OUTPUT_STATE_ON if params["state"] else OUTPUT_STATE_OFF),
-            )
-        elif api_func_name == "timer":
-            step1_ok = await self.api.async_set_output_auto_off(LIGHTING_OUTPUT_INDEX, params["off_delay"])
-            if step1_ok:
-                success = await self.api.async_set_output_mode_and_state(
+        async def send() -> KlereoCommandResult:
+            # The pool reports on the last command of the sequence.
+            if api_func_name == "manual":
+                return await self.api.async_set_output_mode_and_state(
+                    output_index=LIGHTING_OUTPUT_INDEX,
+                    mode=OUTPUT_MODE_MANUAL,
+                    state=(OUTPUT_STATE_ON if params["state"] else OUTPUT_STATE_OFF),
+                )
+            elif api_func_name == "timer":
+                step1_ok = await self.api.async_set_output_auto_off(LIGHTING_OUTPUT_INDEX, params["off_delay"])
+                if not step1_ok:
+                    return step1_ok
+                return await self.api.async_set_output_mode_and_state(
                     output_index=LIGHTING_OUTPUT_INDEX,
                     mode=OUTPUT_MODE_TIMER,
                     state=OUTPUT_STATE_ON,
                     **LIGHTING_TIMER_FLAGS,
                 )
-        elif api_func_name == "pulse":
-            step1_ok = await self.api.async_set_output_auto_off(LIGHTING_OUTPUT_INDEX, params["off_delay"])
-            if step1_ok:
-                success = await self.api.async_set_output_mode_and_state(
+            elif api_func_name == "pulse":
+                step1_ok = await self.api.async_set_output_auto_off(LIGHTING_OUTPUT_INDEX, params["off_delay"])
+                if not step1_ok:
+                    return step1_ok
+                return await self.api.async_set_output_mode_and_state(
                     output_index=LIGHTING_OUTPUT_INDEX,
                     mode=OUTPUT_MODE_PULSE,
                     state=OUTPUT_STATE_ON,
                     **LIGHTING_PULSE_FLAGS,
                 )
-        elif api_func_name == "schedule":
-            success = await self.api.async_set_output_mode_and_state(
-                output_index=LIGHTING_OUTPUT_INDEX,
-                mode=OUTPUT_MODE_SCHEDULE,
-                state=OUTPUT_STATE_SCHEDULE,
-            )
-        elif api_func_name == "sync_filter":
-            success = await self.api.async_set_output_mode_and_state(
-                output_index=LIGHTING_OUTPUT_INDEX,
-                mode=OUTPUT_MODE_SYNC_FILTER,
-                state=OUTPUT_STATE_ON,
-            )
+            elif api_func_name == "schedule":
+                return await self.api.async_set_output_mode_and_state(
+                    output_index=LIGHTING_OUTPUT_INDEX,
+                    mode=OUTPUT_MODE_SCHEDULE,
+                    state=OUTPUT_STATE_SCHEDULE,
+                )
+            elif api_func_name == "sync_filter":
+                return await self.api.async_set_output_mode_and_state(
+                    output_index=LIGHTING_OUTPUT_INDEX,
+                    mode=OUTPUT_MODE_SYNC_FILTER,
+                    state=OUTPUT_STATE_ON,
+                )
+            return KlereoCommandResult(False)
 
-        if success:
-            await self.coordinator.async_request_refresh()
-        else:
-            raise HomeAssistantError(
+        await self._async_send_command(
+            send,
+            {"_attr_current_option": option},
+            HomeAssistantError(
                 translation_domain="klereo",
                 translation_key="select_option_failed",
                 translation_placeholders={"option": option},
-            )
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
+            ),
+        )
 
     def _update_state(self) -> None:
         current_option = None
@@ -350,20 +351,15 @@ class KlereoHeatingModeSelect(KlereoEntity, SelectEntity):
 
         _LOGGER.info("Heating Mode Select: selected '%s'", option)
         value = HEATING_MODE_TO_VALUE[option]
-        success = await self.api.async_set_param("HeaterMode", value)
-        if success:
-            await self.coordinator.async_request_refresh()
-        else:
-            raise HomeAssistantError(
+        await self._async_send_command(
+            lambda: self.api.async_set_param("HeaterMode", value),
+            {"_attr_current_option": option},
+            HomeAssistantError(
                 translation_domain="klereo",
                 translation_key="select_option_failed",
                 translation_placeholders={"option": option},
-            )
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
+            ),
+        )
 
     def _update_state(self) -> None:
         params = self._get_params()

@@ -1,4 +1,4 @@
-"""Button platform for the Klereo integration — container reset buttons."""
+"""Button platform for the Klereo integration — container reset, refresh, setpoint steps."""
 import logging
 from dataclasses import dataclass
 
@@ -8,10 +8,12 @@ from homeassistant.components.button import ButtonEntity, ButtonEntityDescriptio
 from homeassistant.const import EntityCategory
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import CONTAINER_TRACKING, VOLUME_DIVISOR
+from .const import CONTAINER_TRACKING, DOMAIN, SETPOINT_DEFINITIONS, VOLUME_DIVISOR
 from .entity import KlereoEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,6 +30,7 @@ class KlereoButtonDescription(ButtonEntityDescription):
     reset_option: str
     reset_date_option: str
     today_time_reset_option: str
+    subdevice: str | None = None
 
 
 BUTTON_DESCRIPTIONS: tuple[KlereoButtonDescription, ...] = tuple(
@@ -42,8 +45,39 @@ BUTTON_DESCRIPTIONS: tuple[KlereoButtonDescription, ...] = tuple(
         reset_option=ct_def["reset_option"],
         reset_date_option=ct_def["reset_date_option"],
         today_time_reset_option=ct_def["today_time_reset_option"],
+        subdevice=ct_def.get("subdevice"),
     )
     for ct_key, ct_def in CONTAINER_TRACKING.items()
+)
+
+
+@dataclass(frozen=True, kw_only=True)
+class KlereoSetpointStepDescription(ButtonEntityDescription):
+    """Button that nudges a setpoint number by a fixed delta."""
+
+    param_key: str
+    setpoint_key: str
+    delta: float
+    min_value: float
+    max_value: float
+    subdevice: str | None = None
+
+
+SETPOINT_STEP_DESCRIPTIONS: tuple[KlereoSetpointStepDescription, ...] = tuple(
+    KlereoSetpointStepDescription(
+        key=f"{sdef['id_key']}_{suffix}",
+        translation_key=f"{sdef['id_key']}_{suffix}",
+        entity_category=EntityCategory.CONFIG,
+        param_key=param_key,
+        setpoint_key=sdef["id_key"],
+        delta=sign * sdef["button_step"],
+        min_value=sdef.get("min", 0),
+        max_value=sdef.get("max", 100),
+        subdevice=sdef.get("subdevice"),
+    )
+    for param_key, sdef in SETPOINT_DEFINITIONS.items()
+    if "button_step" in sdef
+    for suffix, sign in (("decrease", -1), ("increase", 1))
 )
 
 
@@ -79,6 +113,13 @@ async def async_setup_entry(
 
         # Refresh button per device
         entities.append(KlereoRefreshButton(coordinator, device))
+
+        # Setpoint +/- buttons, only where the setpoint number exists
+        params = device.get("params", {})
+        if isinstance(params, dict):
+            for description in SETPOINT_STEP_DESCRIPTIONS:
+                if description.param_key in params:
+                    entities.append(KlereoSetpointStepButton(coordinator, device, description))
 
     if entities:
         _LOGGER.info("Adding %d Klereo buttons", len(entities))
@@ -132,12 +173,14 @@ class KlereoContainerResetButton(KlereoEntity, ButtonEntity):
 
         entry = self.coordinator.config_entry
         container_key = self.entity_description.container_key
+        # daily_history is intentionally preserved across resets: the
+        # consumption rate belongs to the pool, not the container, and the
+        # TodayTime snapshot above already isolates the day-of-reset entry.
         new_options = {
             **entry.options,
             self.entity_description.reset_option: current_total,
             self.entity_description.reset_date_option: dt_util.now().isoformat(),
             self.entity_description.today_time_reset_option: today_time_snapshot,
-            f"{container_key}_daily_history": [],
         }
         self.hass.config_entries.async_update_entry(entry, options=new_options)
 
@@ -175,3 +218,48 @@ class KlereoRefreshButton(KlereoEntity, ButtonEntity):
         """Handle button press — refresh data."""
         _LOGGER.info("Manual refresh triggered for device %s", self._device_id)
         await self.coordinator.async_request_refresh()
+
+
+class KlereoSetpointStepButton(KlereoEntity, ButtonEntity):
+    """Button that shifts a setpoint by a fixed step through its number entity.
+
+    Going through number.set_value reuses the number's optimistic state and
+    WaitCommand confirmation, and reading the number's current (optimistic)
+    state lets rapid presses accumulate.
+    """
+
+    entity_description: KlereoSetpointStepDescription
+
+    def __init__(self, coordinator, device: dict, description: KlereoSetpointStepDescription):
+        super().__init__(coordinator, device)
+        self.entity_description = description
+        self._attr_unique_id = f"{self._device_id}_{description.key}"
+
+    async def async_press(self) -> None:
+        """Shift the setpoint by delta, clamped to its range."""
+        desc = self.entity_description
+        entity_id = er.async_get(self.hass).async_get_entity_id(
+            "number", DOMAIN, f"{self._device_id}_{desc.setpoint_key}"
+        )
+        state = self.hass.states.get(entity_id) if entity_id else None
+        try:
+            current = float(state.state)
+        except (AttributeError, TypeError, ValueError):
+            raise HomeAssistantError(
+                translation_domain="klereo",
+                translation_key="setpoint_step_unavailable",
+                translation_placeholders={"param": desc.param_key},
+            ) from None
+
+        new_value = round(min(max(current + desc.delta, desc.min_value), desc.max_value), 1)
+        if new_value == round(current, 1):
+            _LOGGER.debug("%s already at limit (%s), nothing to send", desc.param_key, current)
+            return
+
+        _LOGGER.info("Setpoint step %s: %s -> %s", desc.param_key, current, new_value)
+        await self.hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": entity_id, "value": new_value},
+            blocking=True,
+        )

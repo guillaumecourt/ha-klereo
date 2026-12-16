@@ -1,4 +1,14 @@
 {
+  "issues": {
+    "auth_expired": {
+      "title": "Echec d'authentification Klereo",
+      "description": "L'API Klereo a refuse vos identifiants. Reauthentifiez-vous dans les parametres de l'integration."
+    },
+    "api_unreachable": {
+      "title": "API Klereo injoignable",
+      "description": "Impossible de joindre l'API Klereo. Le service est peut-etre temporairement indisponible."
+    }
+  },
   "config": {
     "step": {
       "user": {
@@ -46,6 +56,23 @@
       }
     }
   },
+  "exceptions": {
+    "set_output_failed": {
+      "message": "Echec du reglage de la sortie {output}"
+    },
+    "select_option_failed": {
+      "message": "Echec du reglage de l'option {option}"
+    },
+    "invalid_option": {
+      "message": "Option invalide : {option}"
+    },
+    "set_value_failed": {
+      "message": "Echec du reglage de {param} sur {value}"
+    },
+    "setpoint_step_unavailable": {
+      "message": "Consigne {param} indisponible, impossible de la modifier"
+    }
+  },
   "entity": {
     "sensor": {
       "tech_room_temp": { "name": "Temp. local technique" },
@@ -62,27 +89,29 @@
       "chlorine": { "name": "Chlore" },
       "conductivity": { "name": "Conductivite" },
       "tds": { "name": "TDS" },
-      "ph_volume_today": { "name": "Volume pH aujourd'hui" },
-      "ph_volume_total": { "name": "Volume pH total" },
-      "ph_max_daily_volume": { "name": "Volume pH max journalier" },
-      "chlorine_volume_today": { "name": "Volume chlore aujourd'hui" },
-      "chlorine_volume_total": { "name": "Volume chlore total" },
-      "filtration_today_time": { "name": "Temps filtration aujourd'hui" },
-      "filtration_total_time": { "name": "Temps filtration total" },
-      "heating_today_time": { "name": "Temps chauffage aujourd'hui" },
-      "heating_total_time": { "name": "Temps chauffage total" },
-      "chlorine_run_today_time": { "name": "Temps electrolyse aujourd'hui" },
-      "chlorine_run_total_time": { "name": "Temps electrolyse total" },
+      "ph_volume_today": { "name": "Volume pH jour" },
+      "ph_volume_total": { "name": "Volume pH cumul" },
+      "ph_max_daily_volume": { "name": "Volume pH max jour" },
+      "regulation_duration": { "name": "Durée régulation" },
+      "regulation_modes": { "name": "Modes régulation" },
+      "chlorine_volume_today": { "name": "Volume chlore jour" },
+      "chlorine_volume_total": { "name": "Volume chlore cumul" },
+      "filtration_today_time": { "name": "Filtration jour" },
+      "filtration_total_time": { "name": "Filtration cumul" },
+      "heating_today_time": { "name": "Chauffage jour" },
+      "heating_total_time": { "name": "Chauffage cumul" },
+      "chlorine_run_today_time": { "name": "Run chlore jour" },
+      "chlorine_run_total_time": { "name": "Run chlore cumul" },
       "elec_gram_production": { "name": "Production electrolyse" },
       "pool_mode": { "name": "Mode piscine" },
       "treatment_mode": { "name": "Mode traitement" },
       "ph_mode": { "name": "Mode pH" },
       "heater_mode": { "name": "Mode chauffage" },
       "alert_count": { "name": "Alertes" },
-      "container_remaining_ph_minus": { "name": "Bidon pH- restant" },
-      "container_remaining_chlorine": { "name": "Bidon chlore restant" },
-      "container_days_remaining_ph_minus": { "name": "Jours restants bidon pH-" },
-      "container_days_remaining_chlorine": { "name": "Jours restants bidon chlore" }
+      "container_remaining_ph_minus": { "name": "Niveau pH" },
+      "container_remaining_chlorine": { "name": "Niveau chlore" },
+      "container_days_remaining_ph_minus": { "name": "Jours pH" },
+      "container_days_remaining_chlorine": { "name": "Jours chlore" }
     },
     "select": {
       "filtration_mode": { "name": "Filtration" },
@@ -97,6 +126,7 @@
       "output_chlorine": { "name": "Chlore" },
       "output_electrolysis": { "name": "Electrolyse" },
       "output_heating": { "name": "Chauffage" },
+      "output_out6": { "name": "Sortie 6" },
       "output_auxiliary_1": { "name": "Auxiliaire 1" },
       "output_auxiliary_2": { "name": "Auxiliaire 2" },
       "output_auxiliary_3": { "name": "Auxiliaire 3" },
@@ -113,13 +143,15 @@
       "setpoint_redox": { "name": "Consigne redox" },
       "setpoint_chlorine": { "name": "Consigne chlore" },
       "pump_speed": { "name": "Vitesse pompe" },
-      "capacity_ph_minus": { "name": "Capacite bidon pH-" },
-      "capacity_chlorine": { "name": "Capacite bidon chlore" }
+      "capacity_ph_minus": { "name": "Capacite pH" },
+      "capacity_chlorine": { "name": "Capacite chlore" }
     },
     "button": {
-      "reset_ph_container": { "name": "Reinitialiser bidon pH-" },
-      "reset_chlorine_container": { "name": "Reinitialiser bidon chlore" },
-      "refresh": { "name": "Rafraichir" }
+      "reset_ph_container": { "name": "Reset pH" },
+      "reset_chlorine_container": { "name": "Reset chlore" },
+      "refresh": { "name": "Rafraichir" },
+      "setpoint_water_temp_increase": { "name": "Augmenter consigne eau" },
+      "setpoint_water_temp_decrease": { "name": "Baisser consigne eau" }
     },
     "binary_sensor": {
       "filtration_running":   { "name": "Filtration en cours" },

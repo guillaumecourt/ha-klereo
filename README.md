@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo-wordmark.svg" alt="Klereo" width="380">
+</p>
+
 # Klereo - Home Assistant Integration
 
 Integration Home Assistant pour les systemes de gestion de piscine Klereo. Se connecte a l'API cloud Klereo pour exposer capteurs, controles et consignes dans Home Assistant.

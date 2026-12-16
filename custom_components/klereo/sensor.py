@@ -1,7 +1,7 @@
 """Sensor platform for the Klereo integration."""
 import logging
+import statistics
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from typing import Any
 
 PARALLEL_UPDATES = 0
@@ -13,12 +13,21 @@ from homeassistant.components.sensor import (
     SensorDeviceClass,
 )
 from homeassistant.const import UnitOfTemperature, UnitOfPressure
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import PROBE_TYPES, CALCULATED_SENSORS, STATUS_SENSORS, CONTAINER_TRACKING, ALERT_CODES, VOLUME_DIVISOR
+from .const import (
+    PROBE_TYPES,
+    CALCULATED_SENSORS,
+    STATUS_SENSORS,
+    CONTAINER_TRACKING,
+    ALERT_CODES,
+    VOLUME_DIVISOR,
+    MIN_DAILY_VOLUME,
+    OUTLIER_MEDIAN_FACTOR,
+)
 from .entity import KlereoEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,6 +38,7 @@ class KlereoProbeSensorDescription(SensorEntityDescription):
     """Sensor entity description for a Klereo probe."""
 
     probe_type: int
+    subdevice: str | None = None
 
 
 PROBE_SENSOR_DESCRIPTIONS: dict[int, KlereoProbeSensorDescription] = {
@@ -45,6 +55,7 @@ PROBE_SENSOR_DESCRIPTIONS: dict[int, KlereoProbeSensorDescription] = {
             else UnitOfPressure.MBAR if pdef.get("device_class") == "pressure"
             else None
         ),
+        subdevice=pdef.get("subdevice"),
     )
     for probe_type, pdef in PROBE_TYPES.items()
 }
@@ -59,6 +70,7 @@ class KlereoCalculatedSensorDescription(SensorEntityDescription):
     time_key: str | None = None
     param_key: str | None = None
     round_digits: int = 2
+    subdevice: str | None = None
 
 
 CALCULATED_SENSOR_DESCRIPTIONS: tuple[KlereoCalculatedSensorDescription, ...] = tuple(
@@ -74,6 +86,7 @@ CALCULATED_SENSOR_DESCRIPTIONS: tuple[KlereoCalculatedSensorDescription, ...] = 
         time_key=sdef.get("time_key"),
         param_key=sdef.get("param_key"),
         round_digits=sdef.get("round_digits", 2),
+        subdevice=sdef.get("subdevice"),
     )
     for sdef in CALCULATED_SENSORS.values()
 )
@@ -85,6 +98,7 @@ class KlereoStatusSensorDescription(SensorEntityDescription):
 
     param_key: str
     value_map: dict = field(default_factory=dict)
+    subdevice: str | None = None
 
 
 STATUS_SENSOR_DESCRIPTIONS: tuple[KlereoStatusSensorDescription, ...] = tuple(
@@ -94,6 +108,7 @@ STATUS_SENSOR_DESCRIPTIONS: tuple[KlereoStatusSensorDescription, ...] = tuple(
         param_key=param_key,
         value_map=sdef.get("value_map") or {},  # type: ignore[arg-type]
         entity_registry_enabled_default=sdef.get("enabled_default", True),
+        subdevice=sdef.get("subdevice"),
     )
     for param_key, sdef in STATUS_SENSORS.items()
 )
@@ -116,6 +131,7 @@ class KlereoContainerRemainingSensorDescription(SensorEntityDescription):
     capacity_option: str
     capacity_default: float
     reset_option: str
+    subdevice: str | None = None
 
 
 CONTAINER_REMAINING_DESCRIPTIONS: tuple[KlereoContainerRemainingSensorDescription, ...] = tuple(
@@ -130,6 +146,7 @@ CONTAINER_REMAINING_DESCRIPTIONS: tuple[KlereoContainerRemainingSensorDescriptio
         capacity_option=ct_def["capacity_option"],
         capacity_default=ct_def["capacity_default"],
         reset_option=ct_def["reset_option"],
+        subdevice=ct_def.get("subdevice"),
     )
     for ct_key, ct_def in CONTAINER_TRACKING.items()
 )
@@ -145,6 +162,7 @@ class KlereoContainerDaysRemainingSensorDescription(SensorEntityDescription):
     capacity_option: str
     capacity_default: float
     reset_option: str
+    subdevice: str | None = None
 
 
 CONTAINER_DAYS_REMAINING_DESCRIPTIONS: tuple[KlereoContainerDaysRemainingSensorDescription, ...] = tuple(
@@ -158,6 +176,7 @@ CONTAINER_DAYS_REMAINING_DESCRIPTIONS: tuple[KlereoContainerDaysRemainingSensorD
         capacity_option=ct_def["capacity_option"],
         capacity_default=ct_def["capacity_default"],
         reset_option=ct_def["reset_option"],
+        subdevice=ct_def.get("subdevice"),
     )
     for ct_key, ct_def in CONTAINER_TRACKING.items()
 )
@@ -291,11 +310,6 @@ class KlereoProbeSensor(KlereoEntity, SensorEntity):
 
         self._update_state()
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
-
     def _update_state(self) -> None:
         new_value = None
         device_data = self._get_device_data()
@@ -327,11 +341,6 @@ class KlereoCalculatedSensor(KlereoEntity, SensorEntity):
 
         self._update_state()
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
-
     def _update_state(self) -> None:
         new_value = None
         params = self._get_params()
@@ -355,7 +364,7 @@ class KlereoCalculatedSensor(KlereoEntity, SensorEntity):
             elif formula == "param_direct" and desc.param_key:
                 raw = params.get(desc.param_key)
                 if raw is not None:
-                    new_value = float(raw)
+                    new_value = int(raw) if desc.round_digits == 0 else float(raw)
 
             elif formula == "gram_production" and desc.param_key:
                 raw = params.get(desc.param_key)
@@ -382,11 +391,6 @@ class KlereoStatusSensor(KlereoEntity, SensorEntity):
 
         self._update_state()
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
-
     def _update_state(self) -> None:
         new_value = None
         params = self._get_params()
@@ -410,11 +414,6 @@ class KlereoAlertCountSensor(KlereoEntity, SensorEntity):
         self.entity_description = ALERT_COUNT_SENSOR_DESCRIPTION
         self._attr_unique_id = f"{self._device_id}_alert_count"
         self._update_state()
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
 
     def _update_state(self) -> None:
         device_data = self._get_device_data()
@@ -480,6 +479,41 @@ def _compute_remaining(
     return max(round(capacity - consumed, 2), 0.0)
 
 
+def _compute_daily_rate(
+    history: list[dict], today_str: str
+) -> tuple[float | None, int]:
+    """Compute the daily consumption rate from the container's daily history.
+
+    Returns ``(rate_L_per_day, valid_days)``. The rate is the arithmetic mean
+    of the completed days (the in-progress day is excluded to avoid intra-day
+    sawtooth), after two filters applied in this order:
+
+    1. Drop days below ``MIN_DAILY_VOLUME`` (pod off or failure). Applied
+       first so a stretch of idle days cannot drag the median toward 0 and
+       reject every real day.
+    2. Drop days above ``OUTLIER_MEDIAN_FACTOR`` × median of the remaining
+       days (leak, over-injection).
+
+    Returns ``(None, 0)`` when no usable day survives.
+    """
+    completed = [
+        e["volume"]
+        for e in history
+        if e.get("date") != today_str and "volume" in e
+    ]
+    nonzero = [v for v in completed if v >= MIN_DAILY_VOLUME]
+    if not nonzero:
+        return None, 0
+    cutoff = OUTLIER_MEDIAN_FACTOR * statistics.median(nonzero)
+    survivors = [v for v in nonzero if v <= cutoff]
+    if not survivors:
+        return None, 0
+    rate = sum(survivors) / len(survivors)
+    if rate < MIN_DAILY_VOLUME:
+        return None, len(survivors)
+    return rate, len(survivors)
+
+
 class KlereoContainerRemainingSensor(KlereoEntity, SensorEntity):
     """Sensor showing remaining volume in a container."""
 
@@ -497,11 +531,6 @@ class KlereoContainerRemainingSensor(KlereoEntity, SensorEntity):
         self.entity_description = description
         self._attr_unique_id = f"{self._device_id}_{description.key}"
         self._update_state()
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
 
     def _update_state(self) -> None:
         desc = self.entity_description
@@ -538,20 +567,28 @@ class KlereoContainerDaysRemainingSensor(KlereoEntity, SensorEntity):
         self._attr_unique_id = f"{self._device_id}_{description.key}"
         self._update_state()
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
-
     def _update_state(self) -> None:
         desc = self.entity_description
         params = self._get_params()
+        options = self._entry.options
+
+        # Filtered rolling average over the completed days of the history
+        # window. Computed up front so the diagnostic attributes stay fresh
+        # on every code path, including the early returns below.
+        history = options.get(f"{desc.container_key}_daily_history", [])
+        today_str = dt_util.now().date().isoformat()
+        daily_rate, valid_days = _compute_daily_rate(history, today_str)
+        self._attr_extra_state_attributes = {
+            "estimation_source": "completed" if daily_rate is not None else "none",
+            "daily_rate": round(daily_rate, 3) if daily_rate is not None else None,
+            "days_of_history": valid_days,
+        }
+
         volume_total = _compute_volume(params, desc.debit_key, desc.total_time_key)
         if volume_total is None:
             self._attr_native_value = None
             return
 
-        options = self._entry.options
         capacity = float(options.get(desc.capacity_option, desc.capacity_default))
         reset_at = float(options.get(desc.reset_option, 0))
         remaining = _compute_remaining(volume_total, reset_at, capacity, desc.container_key)
@@ -563,44 +600,16 @@ class KlereoContainerDaysRemainingSensor(KlereoEntity, SensorEntity):
             self._attr_native_value = 0.0
             return
 
-        # Rolling average over completed days only.
-        # The last entry of daily_history is the in-progress day (cumulative
-        # since midnight). Excluding it prevents a partial cumul from biasing
-        # the average and causing intra-day sawtooth on the resulting estimate.
-        history_key = f"{desc.container_key}_daily_history"
-        history = options.get(history_key, [])
-        today_str = dt_util.now().date().isoformat()
-        completed = [e for e in history if e.get("date") != today_str and "volume" in e]
-        avg_completed = None
-        if completed:
-            avg_completed = sum(e["volume"] for e in completed) / len(completed)
-
-        # Fallback: long-term average from installDate when no completed day yet.
-        avg_long_term = None
-        if avg_completed is None:
-            device_data = self._get_device_data()
-            install_ts = device_data.get("installDate") if device_data else None
-            if install_ts:
-                try:
-                    install_date = datetime.fromtimestamp(int(install_ts), tz=timezone.utc)
-                    days_since = (datetime.now(tz=timezone.utc) - install_date).total_seconds() / 86400
-                    if days_since > 1 and volume_total > 0:
-                        avg_long_term = volume_total / days_since
-                except (ValueError, TypeError, OSError):
-                    pass
-
-        daily_rate = avg_completed if avg_completed is not None else avg_long_term
-
-        # Negligible / unknown rate → return None rather than 9999d aberrations.
-        if not daily_rate or daily_rate < 0.01:
+        if daily_rate is None:
+            # No usable completed day → unknown rather than a misleading guess.
             self._attr_native_value = None
             _LOGGER.debug(
                 "Container %s days_remaining: volume_total=%.2f remaining=%.2f "
-                "daily_rate=%s source=none days_left=None",
+                "daily_rate=None source=none valid_days=%d days_left=None",
                 desc.container_key,
                 volume_total,
                 remaining,
-                daily_rate,
+                valid_days,
             )
             return
 
@@ -608,11 +617,15 @@ class KlereoContainerDaysRemainingSensor(KlereoEntity, SensorEntity):
         self._attr_native_value = days_left
         _LOGGER.debug(
             "Container %s days_remaining: volume_total=%.2f remaining=%.2f "
-            "daily_rate=%.4f source=%s days_left=%s",
+            "daily_rate=%.4f source=completed valid_days=%d days_left=%s",
             desc.container_key,
             volume_total,
             remaining,
             daily_rate,
-            "completed" if avg_completed is not None else "installDate",
+            valid_days,
             days_left,
         )
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return getattr(self, "_attr_extra_state_attributes", {})

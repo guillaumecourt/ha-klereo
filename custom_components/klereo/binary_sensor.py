@@ -2,15 +2,18 @@
 import logging
 from dataclasses import dataclass
 
+PARALLEL_UPDATES = 0
+
 from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorDeviceClass,
     BinarySensorEntityDescription,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import HEATING_OUTPUT_INDEX, SUBDEVICE_FILTRATION, SUBDEVICE_ELECTROLYSE
 from .entity import KlereoEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -21,6 +24,7 @@ class KlereoBinarySensorDescription(BinarySensorEntityDescription):
     """Klereo binary sensor entity description."""
 
     output_index: int
+    subdevice: str | None = None
 
 
 BINARY_SENSOR_DESCRIPTIONS: tuple[KlereoBinarySensorDescription, ...] = (
@@ -29,24 +33,28 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[KlereoBinarySensorDescription, ...] = (
         translation_key="filtration_running",
         output_index=1,
         device_class=BinarySensorDeviceClass.RUNNING,
+        subdevice=SUBDEVICE_FILTRATION,
     ),
     KlereoBinarySensorDescription(
         key="heating_running",
         translation_key="heating_running",
-        output_index=6,
+        output_index=HEATING_OUTPUT_INDEX,
         device_class=BinarySensorDeviceClass.RUNNING,
+        subdevice=SUBDEVICE_FILTRATION,
     ),
     KlereoBinarySensorDescription(
         key="lighting_on",
         translation_key="lighting_on",
         output_index=0,
         device_class=BinarySensorDeviceClass.POWER,
+        subdevice=None,
     ),
     KlereoBinarySensorDescription(
         key="electrolysis_running",
         translation_key="electrolysis_running",
         output_index=5,
         device_class=BinarySensorDeviceClass.RUNNING,
+        subdevice=SUBDEVICE_ELECTROLYSE,
     ),
 )
 
@@ -98,22 +106,6 @@ class KlereoOutputBinarySensor(KlereoEntity, BinarySensorEntity):
     def is_on(self) -> bool | None:
         return self._attr_is_on
 
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._update_state()
-        self.async_write_ha_state()
-
     def _update_state(self) -> None:
         """Determine on/off state from output status."""
-        output_data = self._get_output_data(self._output_index)
-        if output_data is None:
-            self._attr_is_on = None
-            return
-        status = output_data.get("status")
-        if status is not None:
-            try:
-                self._attr_is_on = int(status) != 0
-            except (ValueError, TypeError):
-                self._attr_is_on = None
-        else:
-            self._attr_is_on = None
+        self._attr_is_on = self._output_is_on(self._output_index)

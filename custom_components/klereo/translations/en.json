@@ -1,4 +1,14 @@
 {
+  "issues": {
+    "auth_expired": {
+      "title": "Klereo authentication failed",
+      "description": "The Klereo API rejected your credentials. Please re-authenticate in the integration settings."
+    },
+    "api_unreachable": {
+      "title": "Klereo API unreachable",
+      "description": "Unable to connect to the Klereo API. The service may be temporarily unavailable."
+    }
+  },
   "config": {
     "step": {
       "user": {
@@ -46,6 +56,23 @@
       }
     }
   },
+  "exceptions": {
+    "set_output_failed": {
+      "message": "Failed to set output {output}"
+    },
+    "select_option_failed": {
+      "message": "Failed to set option {option}"
+    },
+    "invalid_option": {
+      "message": "Invalid option: {option}"
+    },
+    "set_value_failed": {
+      "message": "Failed to set {param} to {value}"
+    },
+    "setpoint_step_unavailable": {
+      "message": "Setpoint {param} is unavailable, cannot adjust it"
+    }
+  },
   "entity": {
     "sensor": {
       "tech_room_temp": { "name": "Tech Room Temp" },
@@ -64,25 +91,27 @@
       "tds": { "name": "TDS" },
       "ph_volume_today": { "name": "pH Volume Today" },
       "ph_volume_total": { "name": "pH Volume Total" },
-      "ph_max_daily_volume": { "name": "pH Max Daily Volume" },
+      "ph_max_daily_volume": { "name": "pH Max Daily" },
+      "regulation_duration": { "name": "Regulation Duration" },
+      "regulation_modes": { "name": "Regulation Modes" },
       "chlorine_volume_today": { "name": "Chlorine Volume Today" },
       "chlorine_volume_total": { "name": "Chlorine Volume Total" },
-      "filtration_today_time": { "name": "Filtration Time Today" },
-      "filtration_total_time": { "name": "Filtration Time Total" },
-      "heating_today_time": { "name": "Heating Time Today" },
-      "heating_total_time": { "name": "Heating Time Total" },
-      "chlorine_run_today_time": { "name": "Chlorine Run Time Today" },
-      "chlorine_run_total_time": { "name": "Chlorine Run Time Total" },
+      "filtration_today_time": { "name": "Filtration Today" },
+      "filtration_total_time": { "name": "Filtration Total" },
+      "heating_today_time": { "name": "Heating Today" },
+      "heating_total_time": { "name": "Heating Total" },
+      "chlorine_run_today_time": { "name": "Chlorine Run Today" },
+      "chlorine_run_total_time": { "name": "Chlorine Run Total" },
       "elec_gram_production": { "name": "Electrolysis Production" },
       "pool_mode": { "name": "Pool Mode" },
       "treatment_mode": { "name": "Treatment Mode" },
       "ph_mode": { "name": "pH Mode" },
       "heater_mode": { "name": "Heater Mode" },
       "alert_count": { "name": "Alerts" },
-      "container_remaining_ph_minus": { "name": "pH- Container Remaining" },
-      "container_remaining_chlorine": { "name": "Chlorine Container Remaining" },
-      "container_days_remaining_ph_minus": { "name": "pH- Container Days Left" },
-      "container_days_remaining_chlorine": { "name": "Chlorine Container Days Left" }
+      "container_remaining_ph_minus": { "name": "pH level" },
+      "container_remaining_chlorine": { "name": "Chlorine level" },
+      "container_days_remaining_ph_minus": { "name": "pH days" },
+      "container_days_remaining_chlorine": { "name": "Chlorine days" }
     },
     "select": {
       "filtration_mode": { "name": "Filtration" },
@@ -97,6 +126,7 @@
       "output_chlorine": { "name": "Chlorine" },
       "output_electrolysis": { "name": "Electrolysis" },
       "output_heating": { "name": "Heating" },
+      "output_out6": { "name": "Output 6" },
       "output_auxiliary_1": { "name": "Auxiliary 1" },
       "output_auxiliary_2": { "name": "Auxiliary 2" },
       "output_auxiliary_3": { "name": "Auxiliary 3" },
@@ -113,13 +143,15 @@
       "setpoint_redox": { "name": "Redox Setpoint" },
       "setpoint_chlorine": { "name": "Chlorine Setpoint" },
       "pump_speed": { "name": "Pump Speed" },
-      "capacity_ph_minus": { "name": "pH- Container Capacity" },
-      "capacity_chlorine": { "name": "Chlorine Container Capacity" }
+      "capacity_ph_minus": { "name": "pH capacity" },
+      "capacity_chlorine": { "name": "Chlorine capacity" }
     },
     "button": {
-      "reset_ph_container": { "name": "Reset pH- Container" },
-      "reset_chlorine_container": { "name": "Reset Chlorine Container" },
-      "refresh": { "name": "Refresh" }
+      "reset_ph_container": { "name": "Reset pH" },
+      "reset_chlorine_container": { "name": "Reset Chlorine" },
+      "refresh": { "name": "Refresh" },
+      "setpoint_water_temp_increase": { "name": "Increase water temp setpoint" },
+      "setpoint_water_temp_decrease": { "name": "Decrease water temp setpoint" }
     },
     "binary_sensor": {
       "filtration_running":   { "name": "Filtration Running" },

@@ -6,6 +6,36 @@ from homeassistant.const import Platform
 DOMAIN = "klereo"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SELECT, Platform.SWITCH, Platform.NUMBER, Platform.BUTTON]
 
+# --- Sub-device groups (logical regrouping under the main pool device via via_device) ---
+SUBDEVICE_SONDES = "sondes"
+SUBDEVICE_BIDONS = "bidons"
+SUBDEVICE_FILTRATION = "filtration"
+SUBDEVICE_ELECTROLYSE = "electrolyse"
+
+KLEREO_SUBDEVICES: dict[str, dict[str, str]] = {
+    SUBDEVICE_SONDES:      {"name": "Sondes",      "model": "Sondes"},
+    SUBDEVICE_BIDONS:      {"name": "Bidons",      "model": "Traitement pH"},
+    SUBDEVICE_FILTRATION:  {"name": "Filtration",  "model": "Filtration / chauffage"},
+    SUBDEVICE_ELECTROLYSE: {"name": "Électrolyse", "model": "Production chlore"},
+}
+
+# Switches are generic per output index — explicit mapping
+OUTPUT_SUBDEVICE: dict[int, str | None] = {
+    0: None,                       # lighting → main device
+    1: SUBDEVICE_FILTRATION,
+    2: SUBDEVICE_BIDONS,           # ph_minus
+    3: SUBDEVICE_BIDONS,           # ph_plus
+    4: SUBDEVICE_FILTRATION,       # heating (pompe a chaleur)
+    5: SUBDEVICE_ELECTROLYSE,      # electrolysis (cellule)
+    6: None,                       # output 6 (to be identified)
+    7: None, 8: None, 9: None, 10: None,  # auxiliaries
+    11: None,                      # cover
+    12: SUBDEVICE_FILTRATION,      # counter current
+    13: None,                      # alarm
+    14: None,                      # water fill
+    15: SUBDEVICE_FILTRATION,      # backwash
+}
+
 # --- Config flow constants ---
 CONF_POOL_ID = "pool_id"
 CONF_POOL_NAME = "pool_name"
@@ -14,6 +44,14 @@ CONF_POOL_NAME = "pool_name"
 # volume_liters = (debit_cL_per_h / 36000) * time_seconds
 # 36000 = 100 (cL→L) * 3600 (h→s) / 10 (internal scaling)
 VOLUME_DIVISOR = 36000.0
+
+# Container days-remaining estimation: the daily consumption rate is the mean
+# of the completed days in {container}_daily_history, after dropping days
+# below MIN_DAILY_VOLUME (pod off/failure) and days above
+# OUTLIER_MEDIAN_FACTOR × median of the rest (leak, over-injection).
+CONTAINER_HISTORY_MAX_DAYS = 14
+MIN_DAILY_VOLUME = 0.01
+OUTLIER_MEDIAN_FACTOR = 2.0
 
 # Setpoint sentinel: API returns -1000 or -2000 when a setpoint is disabled/inactive
 SETPOINT_DISABLED_THRESHOLD = -1000
@@ -30,6 +68,17 @@ SET_OUTPUT_ENDPOINT = "/php/SetOut.php"
 SET_AUTO_OFF_ENDPOINT = "/php/SetAutoOff.php"
 SET_SCHEDULE_ENDPOINT = "/php/SetPlages.php"
 SET_PARAM_ENDPOINT = "/php/SetParam.php"
+WAIT_COMMAND_ENDPOINT = "/php/WaitCommand.php"
+
+# --- Command confirmation ---
+# Writes are queued: the API answers with a cmdID and the pool applies it later.
+# WaitCommand.php blocks until the pool reports back; status 9 means applied.
+COMMAND_STATUS_DONE = 9
+WAIT_COMMAND_TIMEOUT = 60  # seconds
+# Delay before refreshing when the API gave no cmdID to wait on.
+COMMAND_FALLBACK_DELAY = 15  # seconds
+# Setpoints: wait this long after the last edit before sending (keyboard arrows, +/- buttons)
+SETPOINT_DEBOUNCE_DELAY = 2  # seconds
 
 # --- Output mode codes ---
 OUTPUT_MODE_MANUAL = 0
@@ -56,9 +105,9 @@ OUTPUT_NAMES = {
     1: "Filtration",
     2: "pH Minus",
     3: "pH Plus",
-    4: "Chlorine",
+    4: "Heating",
     5: "Electrolysis",
-    6: "Heating",
+    6: "Output 6",
     7: "Auxiliary 1",
     8: "Auxiliary 2",
     9: "Auxiliary 3",
@@ -80,6 +129,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "icon": "mdi:thermometer",
         "state_class": "measurement",
         "device_class": "temperature",
+        "subdevice": SUBDEVICE_SONDES,
     },
     1: {
         "name": "Air Temp",
@@ -88,6 +138,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "icon": "mdi:thermometer-lines",
         "state_class": "measurement",
         "device_class": "temperature",
+        "subdevice": None,
     },
     2: {
         "name": "Water Level",
@@ -95,6 +146,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "unit": None,
         "icon": "mdi:waves-arrow-up",
         "state_class": "measurement",
+        "subdevice": None,
     },
     3: {
         "name": "pH",
@@ -102,6 +154,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "unit": None,
         "icon": "mdi:ph",
         "state_class": "measurement",
+        "subdevice": SUBDEVICE_SONDES,
     },
     4: {
         "name": "Redox",
@@ -109,6 +162,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "unit": "mV",
         "icon": "mdi:chemical-weapon",
         "state_class": "measurement",
+        "subdevice": SUBDEVICE_SONDES,
     },
     5: {
         "name": "Water Temp",
@@ -117,6 +171,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "icon": "mdi:thermometer",
         "state_class": "measurement",
         "device_class": "temperature",
+        "subdevice": SUBDEVICE_SONDES,
     },
     6: {
         "name": "Pressure",
@@ -125,6 +180,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "icon": "mdi:gauge",
         "state_class": "measurement",
         "device_class": "pressure",
+        "subdevice": SUBDEVICE_SONDES,
     },
     7: {
         "name": "Generic",
@@ -132,6 +188,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "unit": None,
         "icon": "mdi:chart-line",
         "state_class": "measurement",
+        "subdevice": SUBDEVICE_SONDES,
     },
     8: {
         "name": "Flow",
@@ -139,6 +196,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "unit": "L/h",
         "icon": "mdi:water-pump",
         "state_class": "measurement",
+        "subdevice": SUBDEVICE_SONDES,
     },
     9: {
         "name": "Container Level",
@@ -146,6 +204,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "unit": "%",
         "icon": "mdi:cup-water",
         "state_class": "measurement",
+        "subdevice": SUBDEVICE_SONDES,
     },
     10: {
         "name": "Cover Position",
@@ -153,6 +212,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "unit": "%",
         "icon": "mdi:window-shutter",
         "state_class": "measurement",
+        "subdevice": None,
     },
     11: {
         "name": "Chlorine",
@@ -160,6 +220,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "unit": "mg/L",
         "icon": "mdi:flask-outline",
         "state_class": "measurement",
+        "subdevice": SUBDEVICE_SONDES,
     },
     12: {
         "name": "Conductivity",
@@ -167,6 +228,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "unit": "µS/cm",
         "icon": "mdi:flash-outline",
         "state_class": "measurement",
+        "subdevice": SUBDEVICE_SONDES,
     },
     13: {
         "name": "TDS",
@@ -174,6 +236,7 @@ PROBE_TYPES: dict[int, dict[str, Any]] = {
         "unit": "ppm",
         "icon": "mdi:water-opacity",
         "state_class": "measurement",
+        "subdevice": SUBDEVICE_SONDES,
     },
 }
 
@@ -191,6 +254,7 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "debit_key": "PHMinus_Debit",
         "time_key": "PHMinus_TodayTime",
         "round_digits": 3,
+        "subdevice": SUBDEVICE_BIDONS,
     },
     "ph_volume_total": {
         "name": "pH Volume Total",
@@ -202,6 +266,7 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "debit_key": "PHMinus_Debit",
         "time_key": "PHMinus_TotalTime",
         "round_digits": 1,
+        "subdevice": SUBDEVICE_BIDONS,
     },
     "ph_max_daily_volume": {
         "name": "pH Max Daily Volume",
@@ -212,6 +277,7 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "formula": "param_direct",
         "param_key": "VolumePH_PerDay",
         "enabled_default": False,
+        "subdevice": SUBDEVICE_BIDONS,
     },
     "chlorine_volume_today": {
         "name": "Chlorine Volume Today",
@@ -223,6 +289,7 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "debit_key": "Chlore_Debit",
         "time_key": "HybChl_TodayTime",
         "round_digits": 3,
+        "subdevice": SUBDEVICE_BIDONS,
     },
     "chlorine_volume_total": {
         "name": "Chlorine Volume Total",
@@ -234,6 +301,7 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "debit_key": "Chlore_Debit",
         "time_key": "HybChl_TotalTime",
         "round_digits": 1,
+        "subdevice": SUBDEVICE_BIDONS,
     },
     "filtration_today_time": {
         "name": "Filtration Time Today",
@@ -244,6 +312,7 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "device_class": "duration",
         "formula": "time_hours",
         "time_key": "Filtration_TodayTime",
+        "subdevice": SUBDEVICE_FILTRATION,
     },
     "filtration_total_time": {
         "name": "Filtration Time Total",
@@ -254,6 +323,7 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "device_class": "duration",
         "formula": "time_hours",
         "time_key": "Filtration_TotalTime",
+        "subdevice": SUBDEVICE_FILTRATION,
     },
     "heating_today_time": {
         "name": "Heating Time Today",
@@ -264,6 +334,7 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "device_class": "duration",
         "formula": "time_hours",
         "time_key": "Chauffage_TodayTime",
+        "subdevice": SUBDEVICE_FILTRATION,
     },
     "heating_total_time": {
         "name": "Heating Time Total",
@@ -274,6 +345,7 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "device_class": "duration",
         "formula": "time_hours",
         "time_key": "Chauffage_TotalTime",
+        "subdevice": SUBDEVICE_FILTRATION,
     },
     "chlorine_run_today_time": {
         "name": "Chlorine Run Time Today",
@@ -284,6 +356,7 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "device_class": "duration",
         "formula": "time_hours",
         "time_key": "HybChl_TodayTime",
+        "subdevice": SUBDEVICE_BIDONS,
     },
     "chlorine_run_total_time": {
         "name": "Chlorine Run Time Total",
@@ -294,6 +367,7 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "device_class": "duration",
         "formula": "time_hours",
         "time_key": "HybChl_TotalTime",
+        "subdevice": SUBDEVICE_BIDONS,
     },
     "electrolysis_gram_production": {
         "name": "Electrolysis Production",
@@ -303,6 +377,29 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "state_class": "total_increasing",
         "formula": "gram_production",
         "param_key": "Elec_GramDone",
+        "subdevice": SUBDEVICE_ELECTROLYSE,
+    },
+    # Daily filtration duration computed by the Klereo regulation (hours).
+    "regulation_duration": {
+        "name": "Regulation Duration",
+        "id_key": "regulation_duration",
+        "unit": "h",
+        "icon": "mdi:timer-cog-outline",
+        "state_class": "measurement",
+        "device_class": "duration",
+        "formula": "param_direct",
+        "param_key": "RegulDuree",
+        "subdevice": SUBDEVICE_FILTRATION,
+    },
+    # Raw regulation mode code (bit field, meaning not documented by Klereo).
+    "regulation_modes": {
+        "name": "Regulation Modes",
+        "id_key": "regulation_modes",
+        "icon": "mdi:cog-transfer-outline",
+        "formula": "param_direct",
+        "param_key": "RegulModes",
+        "round_digits": 0,
+        "subdevice": SUBDEVICE_FILTRATION,
     },
 }
 
@@ -314,6 +411,7 @@ STATUS_SENSORS = {
         "id_key": "pool_mode",
         "icon": "mdi:pool",
         "enabled_default": False,
+        "subdevice": None,
         "value_map": {
             0: "Stop",
             1: "Summer",
@@ -326,6 +424,7 @@ STATUS_SENSORS = {
         "id_key": "treatment_mode",
         "icon": "mdi:water-plus",
         "enabled_default": False,
+        "subdevice": SUBDEVICE_ELECTROLYSE,
         "value_map": {
             0: "Stop",
             1: "Auto",
@@ -338,6 +437,7 @@ STATUS_SENSORS = {
         "id_key": "ph_mode",
         "icon": "mdi:ph",
         "enabled_default": False,
+        "subdevice": SUBDEVICE_BIDONS,
         "value_map": {
             0: "Stop",
             1: "Auto",
@@ -349,6 +449,7 @@ STATUS_SENSORS = {
         "id_key": "heater_mode",
         "icon": "mdi:radiator",
         "enabled_default": False,
+        "subdevice": SUBDEVICE_FILTRATION,
         "value_map": {
             0: "Stop",
             1: "Auto",
@@ -367,8 +468,11 @@ SETPOINT_DEFINITIONS: dict[str, dict[str, Any]] = {
         "unit": "°C",
         "min": 10.0,
         "max": 40.0,
-        "step": 0.5,
+        "step": 0.1,
+        # +/- buttons (button.py): coarse step, like the Klereo web app
+        "button_step": 0.5,
         "icon": "mdi:thermometer-water",
+        "subdevice": SUBDEVICE_FILTRATION,
     },
     "ConsignePH": {
         "name": "pH Setpoint",
@@ -378,6 +482,7 @@ SETPOINT_DEFINITIONS: dict[str, dict[str, Any]] = {
         "max": 8.0,
         "step": 0.1,
         "icon": "mdi:ph",
+        "subdevice": SUBDEVICE_BIDONS,
     },
     "ConsigneRedox": {
         "name": "Redox Setpoint",
@@ -387,6 +492,7 @@ SETPOINT_DEFINITIONS: dict[str, dict[str, Any]] = {
         "max": 900,
         "step": 10,
         "icon": "mdi:chemical-weapon",
+        "subdevice": SUBDEVICE_BIDONS,
     },
     "ConsigneChlore": {
         "name": "Chlorine Setpoint",
@@ -396,6 +502,7 @@ SETPOINT_DEFINITIONS: dict[str, dict[str, Any]] = {
         "max": 5.0,
         "step": 0.1,
         "icon": "mdi:flask-outline",
+        "subdevice": SUBDEVICE_ELECTROLYSE,
     },
 }
 
@@ -405,9 +512,9 @@ OUTPUT_TRANSLATION_KEYS = {
     1: "output_filtration",
     2: "output_ph_minus",
     3: "output_ph_plus",
-    4: "output_chlorine",
+    4: "output_heating",
     5: "output_electrolysis",
-    6: "output_heating",
+    6: "output_out6",
     7: "output_auxiliary_1",
     8: "output_auxiliary_2",
     9: "output_auxiliary_3",
@@ -428,7 +535,11 @@ HEATING_MODE_TO_VALUE = {
     "heating": 3,
 }
 HEATING_VALUE_TO_MODE = {v: k for k, v in HEATING_MODE_TO_VALUE.items()}
-HEATING_OUTPUT_INDEX = 6
+HEATING_OUTPUT_INDEX = 4  # jeedom-klereo getOutInfo(): 4 = Chauffage
+# SetOut codes sent by the Klereo web app "Démarrer" button (captured 2026-09-25).
+# "Arrêter" is mode 0 / state 0 (OUTPUT_MODE_MANUAL / OUTPUT_STATE_OFF).
+HEATING_ON_MODE = OUTPUT_MODE_AUTO
+HEATING_ON_STATE = OUTPUT_STATE_ON
 
 # --- Alert codes (reverse-engineered from Klereo app) ---
 ALERT_CODES = {
@@ -466,6 +577,7 @@ CONTAINER_TRACKING: dict[str, dict[str, Any]] = {
         "capacity_min": 1.0,
         "capacity_max": 200.0,
         "capacity_step": 0.5,
+        "subdevice": SUBDEVICE_BIDONS,
     },
     "chlorine": {
         "id_key": "reset_chlorine_container",
@@ -480,5 +592,6 @@ CONTAINER_TRACKING: dict[str, dict[str, Any]] = {
         "capacity_min": 1.0,
         "capacity_max": 200.0,
         "capacity_step": 0.5,
+        "subdevice": SUBDEVICE_BIDONS,
     },
 }
