@@ -364,7 +364,7 @@ class KlereoCalculatedSensor(KlereoEntity, SensorEntity):
             elif formula == "param_direct" and desc.param_key:
                 raw = params.get(desc.param_key)
                 if raw is not None:
-                    new_value = float(raw)
+                    new_value = int(raw) if desc.round_digits == 0 else float(raw)
 
             elif formula == "gram_production" and desc.param_key:
                 raw = params.get(desc.param_key)

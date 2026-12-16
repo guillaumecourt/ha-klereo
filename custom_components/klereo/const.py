@@ -379,6 +379,28 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "param_key": "Elec_GramDone",
         "subdevice": SUBDEVICE_ELECTROLYSE,
     },
+    # Daily filtration duration computed by the Klereo regulation (hours).
+    "regulation_duration": {
+        "name": "Regulation Duration",
+        "id_key": "regulation_duration",
+        "unit": "h",
+        "icon": "mdi:timer-cog-outline",
+        "state_class": "measurement",
+        "device_class": "duration",
+        "formula": "param_direct",
+        "param_key": "RegulDuree",
+        "subdevice": SUBDEVICE_FILTRATION,
+    },
+    # Raw regulation mode code (bit field, meaning not documented by Klereo).
+    "regulation_modes": {
+        "name": "Regulation Modes",
+        "id_key": "regulation_modes",
+        "icon": "mdi:cog-transfer-outline",
+        "formula": "param_direct",
+        "param_key": "RegulModes",
+        "round_digits": 0,
+        "subdevice": SUBDEVICE_FILTRATION,
+    },
 }
 
 # --- Status sensor definitions ---

@@ -18,6 +18,8 @@
       "ph_volume_today": { "default": "mdi:flask-minus-outline" },
       "ph_volume_total": { "default": "mdi:flask-minus" },
       "ph_max_daily_volume": { "default": "mdi:gauge-high" },
+      "regulation_duration": { "default": "mdi:timer-cog-outline" },
+      "regulation_modes": { "default": "mdi:cog-transfer-outline" },
       "chlorine_volume_today": { "default": "mdi:flask-plus-outline" },
       "chlorine_volume_total": { "default": "mdi:flask-plus" },
       "filtration_today_time": { "default": "mdi:clock-outline" },
