@@ -93,7 +93,6 @@
       "ph_volume_total": { "name": "Volume pH cumul" },
       "ph_max_daily_volume": { "name": "Volume pH max jour" },
       "regulation_duration": { "name": "Durée régulation" },
-      "regulation_modes": { "name": "Modes régulation" },
       "chlorine_volume_today": { "name": "Volume chlore jour" },
       "chlorine_volume_total": { "name": "Volume chlore cumul" },
       "filtration_today_time": { "name": "Filtration jour" },

@@ -93,7 +93,6 @@
       "ph_volume_total": { "name": "pH Volume Total" },
       "ph_max_daily_volume": { "name": "pH Max Daily" },
       "regulation_duration": { "name": "Regulation Duration" },
-      "regulation_modes": { "name": "Regulation Modes" },
       "chlorine_volume_today": { "name": "Chlorine Volume Today" },
       "chlorine_volume_total": { "name": "Chlorine Volume Total" },
       "filtration_today_time": { "name": "Filtration Today" },

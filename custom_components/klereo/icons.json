@@ -19,7 +19,6 @@
       "ph_volume_total": { "default": "mdi:flask-minus" },
       "ph_max_daily_volume": { "default": "mdi:gauge-high" },
       "regulation_duration": { "default": "mdi:timer-cog-outline" },
-      "regulation_modes": { "default": "mdi:cog-transfer-outline" },
       "chlorine_volume_today": { "default": "mdi:flask-plus-outline" },
       "chlorine_volume_total": { "default": "mdi:flask-plus" },
       "filtration_today_time": { "default": "mdi:clock-outline" },
@@ -32,36 +31,39 @@
       "pool_mode": {
         "default": "mdi:pool",
         "state": {
-          "Summer": "mdi:white-balance-sunny",
-          "Winter": "mdi:snowflake",
-          "Away": "mdi:airplane",
-          "Stop": "mdi:stop-circle-outline"
+          "Éco": "mdi:leaf",
+          "Confort": "mdi:white-balance-sunny",
+          "Hivernage": "mdi:snowflake",
+          "Baignade": "mdi:swim",
+          "Arrêt": "mdi:stop-circle-outline"
         }
       },
       "treatment_mode": {
         "default": "mdi:water-plus",
         "state": {
-          "Auto": "mdi:water-plus",
-          "Manual": "mdi:hand-back-right",
-          "Hybrid": "mdi:swap-horizontal",
-          "Stop": "mdi:stop-circle-outline"
+          "Chlore liquide": "mdi:flask-plus",
+          "Électrolyseur": "mdi:lightning-bolt",
+          "Électrolyseur KL1": "mdi:lightning-bolt",
+          "Électrolyseur KL2": "mdi:lightning-bolt",
+          "Électrolyseur KL3": "mdi:lightning-bolt",
+          "Aucun": "mdi:water-off"
         }
       },
       "ph_mode": {
         "default": "mdi:ph",
         "state": {
-          "Auto": "mdi:ph",
-          "Manual": "mdi:hand-back-right",
-          "Stop": "mdi:stop-circle-outline"
+          "pH moins": "mdi:flask-minus",
+          "pH plus": "mdi:flask-plus",
+          "Aucun": "mdi:water-off"
         }
       },
       "heater_mode": {
         "default": "mdi:radiator",
         "state": {
-          "Auto": "mdi:radiator",
-          "Heating": "mdi:fire",
-          "Cooling": "mdi:snowflake",
-          "Stop": "mdi:radiator-off"
+          "Chauffage marche/arrêt": "mdi:radiator",
+          "Pompe à chaleur EasyTherm": "mdi:heat-pump",
+          "Autre pompe à chaleur": "mdi:heat-pump",
+          "Aucun": "mdi:radiator-off"
         }
       },
       "alert_count": { "default": "mdi:alert" },

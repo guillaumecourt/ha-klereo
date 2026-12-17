@@ -391,16 +391,6 @@ CALCULATED_SENSORS: dict[str, dict[str, Any]] = {
         "param_key": "RegulDuree",
         "subdevice": SUBDEVICE_FILTRATION,
     },
-    # Raw regulation mode code (bit field, meaning not documented by Klereo).
-    "regulation_modes": {
-        "name": "Regulation Modes",
-        "id_key": "regulation_modes",
-        "icon": "mdi:cog-transfer-outline",
-        "formula": "param_direct",
-        "param_key": "RegulModes",
-        "round_digits": 0,
-        "subdevice": SUBDEVICE_FILTRATION,
-    },
 }
 
 # --- Status sensor definitions ---
@@ -413,10 +403,16 @@ STATUS_SENSORS = {
         "enabled_default": False,
         "subdevice": None,
         "value_map": {
-            0: "Stop",
-            1: "Summer",
-            2: "Winter",
-            3: "Away",
+            # Codes from the Klereo web app (see dauran/mcp-klereo docs and
+            # the Jeedom plugin, which agree). 4 is wintering.
+            0: "Arrêt",
+            1: "Éco",
+            2: "Confort",
+            3: "Surveillance",
+            4: "Hivernage",
+            5: "Baignade",
+            6: "Installation",
+            7: "Ignoré",
         },
     },
     "TraitMode": {
@@ -426,10 +422,16 @@ STATUS_SENSORS = {
         "enabled_default": False,
         "subdevice": SUBDEVICE_ELECTROLYSE,
         "value_map": {
-            0: "Stop",
-            1: "Auto",
-            2: "Manual",
-            8: "Hybrid",
+            # Type of disinfection installed, not an on/off state.
+            0: "Aucun",
+            1: "Chlore liquide",
+            2: "Électrolyseur",
+            3: "Électrolyseur KL1",
+            4: "Oxygène actif",
+            5: "Brome",
+            6: "Électrolyseur KL2",
+            7: "Ignoré",
+            8: "Électrolyseur KL3",
         },
     },
     "pHMode": {
@@ -439,9 +441,11 @@ STATUS_SENSORS = {
         "enabled_default": False,
         "subdevice": SUBDEVICE_BIDONS,
         "value_map": {
-            0: "Stop",
-            1: "Auto",
-            2: "Manual",
+            # Type of pH corrector installed.
+            0: "Aucun",
+            1: "pH moins",
+            2: "pH plus",
+            7: "Ignoré",
         },
     },
     "HeaterMode": {
@@ -451,10 +455,12 @@ STATUS_SENSORS = {
         "enabled_default": False,
         "subdevice": SUBDEVICE_FILTRATION,
         "value_map": {
-            0: "Stop",
-            1: "Auto",
-            2: "Cooling",
-            3: "Heating",
+            # Type of heating installed (the on/off mode is the heating select).
+            0: "Aucun",
+            1: "Chauffage marche/arrêt",
+            2: "Pompe à chaleur EasyTherm",
+            3: "Chauffage sans consigne",
+            4: "Autre pompe à chaleur",
         },
     },
 }
